@@ -11,7 +11,7 @@ import { getFamilyId } from '../../core/state/store.js';
 import { showAlert } from '../../utils/helpers.js';
 
 // Coleções sincronizadas com o estado local (state.<coleção>)
-export const SYNCED_COLLECTIONS = ['transactions', 'debts', 'salaries', 'shoppingLists'];
+export const SYNCED_COLLECTIONS = ['transactions', 'debts', 'salaries', 'shoppingLists', 'investments'];
 
 // ===== FILA DE PENDÊNCIAS =====
 // { "transactions/<id>": "save" | "delete" } por família, no localStorage.

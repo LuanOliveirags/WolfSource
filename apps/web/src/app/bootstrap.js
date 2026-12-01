@@ -17,6 +17,7 @@ import { initChat } from '../features/chat/chat.js';
 import { initFCM } from '../../../../packages/services/firebase/fcm.service.js';
 import { refreshShoppingIfOpen } from '../features/shopping/shopping.js';
 import { setupImportListeners } from '../features/import/import.js';
+import { refreshInvestmentsIfOpen, setupInvestmentListeners } from '../features/investments/investments.js';
 
 // Carrega todos os fragmentos HTML antes de qualquer acesso ao DOM
 await loadPages();
@@ -43,6 +44,7 @@ setRefreshCallback(async () => {
     updateDebtsList();
     updateSalaryDisplay();
     refreshShoppingIfOpen();
+    refreshInvestmentsIfOpen();
     initChat();
     initFCM().catch(() => {});
     await storeDebtSummaryForSW();
@@ -69,6 +71,7 @@ setupOnlineOfflineListeners();
 initResetPasswordUI();
 initMonthScroller();
 setupImportListeners();
+setupInvestmentListeners();
 setupBulkSelect();
 
 // Operações async que dependem do Firebase (podem demorar)

@@ -15,6 +15,7 @@ import { openShoppingPanel, setupShoppingListeners } from '../../../apps/web/src
 import { getNotifSettings, saveNotifSettings, enableNotifications, disableNotifications, checkAndNotify, isNotifSupported } from '../../services/notifications/notification.service.js';
 import { openChat, initChat, cleanupChat } from '../../../apps/web/src/features/chat/chat.js';
 import { APK_URL } from '../../services/firebase/firebase.config.js';
+import { openInvestments } from '../../../apps/web/src/features/investments/investments.js';
 
 // ===== ENTRAR NO APP (login por senha ou Google) =====
 // Mostra o dashboard primeiro (mesmo padrão do checkLoginStatus) e carrega o resto em seguida;
@@ -297,6 +298,7 @@ export function switchTab(tabName, { showAll = false } = {}) {
   else if (tabName === 'debts') { updateDebtsList(); }
   else if (tabName === 'salaries') { updateSalaryDisplay(); }
   else if (tabName === 'shopping') { openShoppingPanel(); }
+  else if (tabName === 'investments') { openInvestments(); }
   else if (tabName === 'chores') {
     if (getFamilyId() !== 'family-wolfsource') { switchTab('dashboard'); return; }
     openChoresTab();
@@ -324,6 +326,8 @@ function handleQuickAction(action) {
     setTimeout(() => document.getElementById('salaryModal').classList.add('active'), 300);
   } else if (action === 'shopping') {
     switchTab('shopping');
+  } else if (action === 'investments') {
+    switchTab('investments');
   } else if (action === 'settings') {
     switchTab('settings');
   } else if (action === 'chores') {

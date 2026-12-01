@@ -13,6 +13,7 @@ export const state = {
   debts: [],
   salaries: [],
   shoppingLists: [],
+  investments: [],
   syncStatus: 'online',
   charts: {},
   selectedDay: null

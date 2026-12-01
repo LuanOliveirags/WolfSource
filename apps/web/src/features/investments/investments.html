@@ -1,0 +1,169 @@
+<section id="investments" class="tab-content">
+    <div class="page-header investment-page-header">
+        <div class="page-heading">
+            <p class="page-eyebrow">Mercado financeiro</p>
+            <h2 class="page-title">Bolsa de Valores</h2>
+        </div>
+        <div class="page-header-actions">
+            <button type="button" class="btn-secondary market-refresh-btn" id="marketRefreshBtn">
+                <i class="fa-solid fa-rotate"></i><span>Atualizar mercado</span>
+            </button>
+            <button type="button" class="add-new-btn" id="investmentAddBtn">
+                <i class="fa-solid fa-plus"></i><span>Adicionar posição</span>
+            </button>
+        </div>
+    </div>
+
+    <section class="market-dashboard" aria-label="Visão geral da bolsa brasileira">
+        <div class="market-section-heading">
+            <div>
+                <p class="page-eyebrow">B3 · visão do dia</p>
+                <h3>O mercado, agora</h3>
+            </div>
+            <span class="market-updated-at" id="marketUpdatedAt" aria-live="polite">Conectando à brapi…</span>
+        </div>
+
+        <div class="market-overview-grid">
+            <article class="market-index-card" id="marketIndexCard" aria-live="polite">
+                <span class="market-card-kicker"><i class="fa-solid fa-chart-line"></i> TERMÔMETRO DO IBOVESPA</span>
+                <strong class="market-index-symbol">BOVA11</strong>
+                <span class="market-index-description">Carregando indicador…</span>
+            </article>
+            <article class="market-breadth-card">
+                <div class="market-card-heading">
+                    <div>
+                        <span class="market-card-kicker">PARTICIPAÇÃO</span>
+                        <h4>Como o mercado se divide</h4>
+                    </div>
+                    <i class="fa-solid fa-chart-simple" aria-hidden="true"></i>
+                </div>
+                <div class="market-breadth" id="marketBreadth" aria-live="polite">
+                    <div><strong>—</strong><span>Em alta</span></div>
+                    <div><strong>—</strong><span>Em queda</span></div>
+                    <div><strong>—</strong><span>Estáveis</span></div>
+                </div>
+                <span class="market-breadth-caption" id="marketBreadthCaption">Aguardando cotações dos ativos mais negociados.</span>
+            </article>
+        </div>
+
+        <div class="market-movers-grid">
+            <section class="market-panel">
+                <div class="market-panel-heading">
+                    <div>
+                        <span class="market-card-kicker">DESTAQUES DO DIA</span>
+                        <h4><i class="fa-solid fa-arrow-trend-up market-positive-icon"></i> Maiores altas</h4>
+                    </div>
+                    <span class="market-panel-caption">entre os mais negociados</span>
+                </div>
+                <div class="market-asset-list" id="marketGainers" aria-live="polite">
+                    <p class="market-loading">Buscando cotações…</p>
+                </div>
+            </section>
+            <section class="market-panel">
+                <div class="market-panel-heading">
+                    <div>
+                        <span class="market-card-kicker">DESTAQUES DO DIA</span>
+                        <h4><i class="fa-solid fa-arrow-trend-down market-negative-icon"></i> Maiores baixas</h4>
+                    </div>
+                    <span class="market-panel-caption">entre os mais negociados</span>
+                </div>
+                <div class="market-asset-list" id="marketLosers" aria-live="polite">
+                    <p class="market-loading">Buscando cotações…</p>
+                </div>
+            </section>
+        </div>
+
+        <section class="market-panel market-most-traded-panel">
+            <div class="market-panel-heading">
+                <div>
+                    <span class="market-card-kicker">GIRO DA B3</span>
+                    <h4>Mais negociadas</h4>
+                </div>
+                <span class="market-panel-caption">por volume de ações</span>
+            </div>
+            <div class="market-most-traded" id="marketMostTraded" aria-live="polite">
+                <p class="market-loading">Buscando cotações…</p>
+            </div>
+        </section>
+
+        <div class="market-note">
+            <i class="fa-solid fa-circle-info"></i>
+            <span>BOVA11 é um ETF usado como referência aproximada do Ibovespa, não o índice oficial. Cotações podem ter atraso; conteúdo informativo, sem recomendação de investimento.</span>
+        </div>
+    </section>
+
+    <section class="investment-portfolio-section" aria-label="Minha carteira de investimentos">
+        <div class="investment-section-heading">
+            <div>
+                <p class="page-eyebrow">Sua carteira</p>
+                <h3>Patrimônio investido</h3>
+            </div>
+            <div class="investment-section-actions">
+                <span class="investment-count" id="investmentPositionCount">0 ativos</span>
+                <button type="button" class="btn-secondary investment-refresh-btn" id="investmentRefreshBtn">
+                    <i class="fa-solid fa-rotate"></i><span>Atualizar carteira</span>
+                </button>
+            </div>
+        </div>
+
+        <section class="investment-hero" aria-label="Resumo do patrimônio investido">
+            <div class="investment-hero-copy">
+                <span class="investment-kicker"><i class="fa-solid fa-chart-line"></i> VISÃO DA CARTEIRA</span>
+                <p class="investment-hero-label">Valor de mercado estimado</p>
+                <strong class="investment-market-value" id="investmentMarketValue">R$ 0,00</strong>
+                <span class="investment-quote-status" id="investmentQuoteStatus" aria-live="polite">Adicione um ativo para acompanhar sua carteira.</span>
+            </div>
+            <div class="investment-hero-mark" aria-hidden="true">
+                <i class="fa-solid fa-arrow-trend-up"></i>
+            </div>
+            <div class="investment-stats">
+                <div class="investment-stat">
+                    <span>Capital investido</span>
+                    <strong id="investmentInvestedValue">R$ 0,00</strong>
+                </div>
+                <div class="investment-stat">
+                    <span>Resultado não realizado</span>
+                    <strong id="investmentResult">—</strong>
+                </div>
+            </div>
+        </section>
+
+        <div class="investment-note">
+            <i class="fa-solid fa-circle-info"></i>
+            <span>Aportes são patrimônio, não despesas. Cotações individuais podem ter atraso e não representam recomendação de investimento.</span>
+        </div>
+
+        <div class="investment-positions" id="investmentPositions" aria-live="polite"></div>
+    </section>
+
+    <div id="investmentModal" class="modal">
+        <div class="modal-content investment-modal-content">
+            <div class="modal-header">
+                <h3 id="investmentModalTitle"><i class="fa-solid fa-chart-pie"></i> Adicionar ativo</h3>
+                <button type="button" class="close modal-close-btn" aria-label="Fechar"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <form id="investmentForm">
+                <input type="hidden" id="investmentEditId">
+                <div class="form-group">
+                    <label for="investmentTicker">Ticker da B3</label>
+                    <input id="investmentTicker" name="ticker" type="text" placeholder="Ex.: PETR4 ou MXRF11" maxlength="6" autocomplete="off" autocapitalize="characters" required>
+                    <small class="investment-field-hint">Ações, FIIs, BDRs e ETFs negociados na B3.</small>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="investmentQuantity">Quantidade</label>
+                        <input id="investmentQuantity" name="quantity" type="number" min="0.0001" step="0.0001" placeholder="0" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="investmentAveragePrice">Preço médio (R$)</label>
+                        <input id="investmentAveragePrice" name="averagePrice" type="number" min="0.01" step="0.01" placeholder="0,00" required>
+                    </div>
+                </div>
+                <p class="investment-form-footnote">Uma posição por ticker. Para atualizar sua posição, edite quantidade e preço médio.</p>
+                <button type="submit" class="btn-primary investment-save-btn" id="investmentSaveBtn">
+                    <i class="fa-solid fa-check"></i> Salvar posição
+                </button>
+            </form>
+        </div>
+    </div>
+</section>
