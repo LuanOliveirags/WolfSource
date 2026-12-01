@@ -3,11 +3,15 @@
 //   POST /api/auth/token   userId + familyId -> custom token do Firebase Auth
 //   POST /api/auth/google  ID token do login Google -> custom token do usuário com aquele e-mail
 //   POST /api/fcm/send     push do chat (exige ID token do Firebase)
+//   GET  /api/market/quote cotações B3 (exige ID token do Firebase)
 //   GET  /api/health
-// Segredo obrigatório: FIREBASE_SERVICE_ACCOUNT (JSON da conta de serviço).
+// Segredos: FIREBASE_SERVICE_ACCOUNT (obrigatório) e BRAPI_API_KEY (opcional).
 // ============================================================
 
 import { getAccessToken, createCustomToken, verifyIdToken } from './google.js';
+
+const quoteCache = new Map();
+const QUOTE_CACHE_TTL_MS = 60_000;
 
 // Site, canais de preview, APK (Capacitor) e desenvolvimento local
 const ALLOWED_ORIGIN = /^(https:\/\/financeiro-lopes(--[\w-]+)?\.(web\.app|firebaseapp\.com)|https?:\/\/localhost(:\d+)?|http:\/\/127\.0\.0\.1(:\d+)?|capacitor:\/\/localhost)$/;
@@ -179,10 +183,53 @@ async function fcmSend(request, env) {
   return [200, { success: true, messageId: out.name }];
 }
 
+async function marketQuote(request, env) {
+  const [, error] = await requireUser(request, env);
+  if (error) return error;
+
+  const requested = new URL(request.url).searchParams.get('symbols') || '';
+  const symbols = [...new Set(requested.split(',').map(symbol => symbol.trim().toUpperCase()).filter(Boolean))];
+  if (!symbols.length || symbols.some(symbol => !/^[A-Z0-9]{4,6}$/.test(symbol))) {
+    return [400, { error: 'Informe tickers válidos separados por vírgula.' }];
+  }
+  if (symbols.length > 20) return [400, { error: 'Consulte no máximo 20 ativos por atualização.' }];
+
+  const cacheKey = symbols.slice().sort().join(',');
+  const cached = quoteCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return [200, cached.payload];
+
+  const url = new URL('https://brapi.dev/api/v2/stocks/quote');
+  url.searchParams.set('symbols', symbols.join(','));
+  const headers = {};
+  if (env.BRAPI_API_KEY) headers.Authorization = `Bearer ${env.BRAPI_API_KEY}`;
+
+  const response = await fetch(url, { headers });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    if (response.status === 401 || response.status === 403) {
+      return [502, {
+        error: env.BRAPI_API_KEY
+          ? 'A brapi recusou a chave ou o plano não inclui estes dados. Verifique o token e o plano contratado.'
+          : 'Um ou mais ativos exigem token ou plano da brapi. Configure BRAPI_API_KEY como segredo do Worker.'
+      }];
+    }
+    if (response.status === 429) return [429, { error: 'Limite de consultas da brapi atingido. Aguarde um pouco e tente novamente.' }];
+    return [502, { error: 'A brapi não conseguiu fornecer as cotações solicitadas.' }];
+  }
+
+  for (const [key, value] of quoteCache) {
+    if (value.expiresAt <= Date.now()) quoteCache.delete(key);
+  }
+  if (quoteCache.size >= 100) quoteCache.delete(quoteCache.keys().next().value);
+  quoteCache.set(cacheKey, { payload, expiresAt: Date.now() + QUOTE_CACHE_TTL_MS });
+  return [200, payload];
+}
+
 const ROUTES = {
   'POST /auth/token': authToken,
   'POST /auth/google': authGoogle,
   'POST /fcm/send': fcmSend,
+  'GET /market/quote': marketQuote,
   'GET /health': async () => [200, { status: 'healthy' }]
 };
 

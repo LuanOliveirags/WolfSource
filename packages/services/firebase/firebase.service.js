@@ -43,6 +43,7 @@ export function saveDataToStorage() {
     debts:         state.debts,
     salaries:      state.salaries,
     shoppingLists: state.shoppingLists,
+    investments:   state.investments,
     lastSaved:     new Date().toISOString()
   }));
 }
@@ -52,6 +53,7 @@ export function loadDataFromStorage() {
   state.debts         = [];
   state.salaries      = [];
   state.shoppingLists = [];
+  state.investments   = [];
 
   const key = getFamilyStorageKey();
   if (!key) { _notifyRefresh(); return Promise.resolve(); }
@@ -63,6 +65,7 @@ export function loadDataFromStorage() {
       state.transactions  = parsed.transactions  || [];
       state.debts         = parsed.debts         || [];
       state.salaries      = parsed.salaries      || [];
+      state.investments   = parsed.investments   || [];
       // Migração: lê do storage antigo (shopping_lists_{fid}) se ainda não consolidado
       if (parsed.shoppingLists) {
         state.shoppingLists = parsed.shoppingLists;
@@ -226,6 +229,7 @@ export async function syncAllToFirebase() {
     for (const d of state.debts)         await _saveToFirebase('debts', d);
     for (const s of state.salaries)      await _saveToFirebase('salaries', s);
     for (const sl of state.shoppingLists) await _saveToFirebase('shoppingLists', sl);
+    for (const investment of state.investments) await _saveToFirebase('investments', investment);
   } catch (error) {
     console.error('Erro na sincronização completa:', error);
   }
@@ -237,6 +241,7 @@ export function exportData() {
     transactions: state.transactions,
     debts:        state.debts,
     salaries:     state.salaries,
+    investments:  state.investments,
     exportedAt:   new Date().toISOString()
   }, null, 2);
   const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
@@ -261,6 +266,7 @@ export function importData(e) {
         state.transactions = (data.transactions || []).map(t => ({ ...t, familyId }));
         state.debts        = (data.debts        || []).map(d => ({ ...d, familyId }));
         state.salaries     = (data.salaries     || []).map(s => ({ ...s, familyId }));
+        state.investments  = (data.investments  || []).map(i => ({ ...i, familyId }));
         saveDataToStorage();
         syncAllToFirebase();
         _notifyRefresh();

@@ -13,6 +13,7 @@ Aplicação web e Android para gestão financeira familiar. Desenvolvida como PW
 - **Importação de Extratos**: OFX, CSV, Excel, PDF e fotos lidos no próprio aparelho, sem custo e sem enviar dados — com revisão editável, categoria sugerida, duplicados e transferências entre contas próprias desmarcados antes de gravar
 - **Gestão de Dívidas**: Controle de vencimentos, status automático e alertas
 - **Gestão de Salários**: Acompanhamento de rendas por membro da família
+- **Bolsa e investimentos**: Painel B3 com termômetro do Ibovespa (ETF BOVA11), altas, baixas e ações mais negociadas; carteira pessoal com cotações e resultado estimado
 - **Lista de Compras**: Colaborativa e sincronizada em tempo real
 - **Tarefas Domésticas**: Sistema compartilhado com responsáveis
 - **Chat em Tempo Real**: Mensagens com notificações push via FCM
@@ -56,7 +57,7 @@ export const firebaseConfig = {
 };
 ```
 
-5. Configure o backend Flask com a variável `FIREBASE_SERVICE_ACCOUNT_JSON` (JSON da service account do Firebase)
+5. Para usar uma instância própria, configure e publique o Cloudflare Worker descrito em [Backend (Cloudflare Workers)](#backend-cloudflare-workers--plano-gratuito) e atualize `BACKEND_URL` em `packages/services/firebase/firebase.config.js`. A chave da service account deve ser cadastrada como segredo `FIREBASE_SERVICE_ACCOUNT` no Worker; não a coloque no frontend.
 
 ## Build Android (APK)
 
@@ -103,6 +104,7 @@ WolfSource/
 │   │           ├── salaries/          # Controller de salários
 │   │           ├── debts/             # Controller de dívidas
 │   │           ├── shopping/          # Controller lista de compras
+│   │           ├── investments/       # Carteira e acompanhamento de patrimônio
 │   │           ├── chores/            # Controller tarefas domésticas
 │   │           └── chat/              # Chat realtime
 │   └── mobile/
@@ -129,6 +131,9 @@ WolfSource/
 │   │   │   └── debts.service.js       # buildDebtObject, computeDebtStats, computeAlerts
 │   │   ├── shopping/
 │   │   │   └── shopping.service.js    # createList, addItem, toggleItem, finalizeList
+│   │   ├── investments/
+│   │       │   ├── investments.service.js # Validação, resumo e normalização do mercado
+│   │       │   └── investments.api.js     # Painel público da brapi e cotações autenticadas
 │   │   ├── chores/
 │   │   │   └── chores.service.js      # loadChores, saveChores, computeStats
 │   │   └── notifications/
@@ -139,7 +144,7 @@ WolfSource/
 │       ├── helpers.js
 │       └── capacitor.bridge.js
 │
-├── workers/api/                       # Backend — Cloudflare Worker (login + push)
+├── workers/api/                       # Cloudflare Worker (auth, push e cotações B3)
 ├── backend/                           # (desativado) antiga API Flask do Railway
 │   ├── app.py                         # Rotas Flask + endpoint /api/auth/token
 │   └── requirements.txt
@@ -200,7 +205,7 @@ Login SHA-256 (browser)
 ### Firestore Security Rules
 
 ```
-transactions / debts / salaries / shoppingLists
+transactions / debts / salaries / shoppingLists / investments
   → read/write somente se request.auth.token.familyId == doc.familyId
 
 users
@@ -238,8 +243,13 @@ continua no plano gratuito (Spark).
 ```
 POST /api/auth/token   userId + familyId → custom token do Firebase Auth (claims familyId e role)
 POST /api/fcm/send     push do chat (exige Authorization: Bearer <ID token do Firebase>)
+GET  /api/market/quote?symbols=PETR4,MXRF11  cotações B3 via brapi (exige sessão Firebase)
 GET  /api/health
 ```
+
+O painel de mercado consulta diretamente a lista pública de cotações da brapi.dev e não
+precisa de chave. Usa BOVA11 como proxy aproximado do Ibovespa e calcula altas/baixas
+entre ações com maior volume; ele não representa a cotação oficial do índice.
 
 A URL do Worker fica em `BACKEND_URL` (`packages/services/firebase/firebase.config.js`); a mesma
 URL serve site, previews, APK e dev local (CORS no próprio Worker).
@@ -255,9 +265,10 @@ Uma única vez:
    cd workers/api
    npx wrangler login                               # abre o navegador para autorizar
    npx wrangler secret put FIREBASE_SERVICE_ACCOUNT # cole o conteúdo do JSON inteiro
+   npx wrangler secret put BRAPI_API_KEY            # opcional: token da brapi.dev para ampliar cobertura
    npx wrangler deploy                              # mostra a URL *.workers.dev
    ```
-4. Coloque essa URL em `BACKEND_URL` e publique o site.
+4. Coloque essa URL em `BACKEND_URL` e publique o site. O token da brapi fica no Worker e nunca deve ser colocado no código frontend.
 
 Teste rápido: `<URL do Worker>/api/health` deve responder `{"status":"healthy"}`.
 A cada mudança em `workers/api/`, rode de novo `npx wrangler deploy`.

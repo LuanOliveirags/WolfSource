@@ -11,6 +11,7 @@ const PAGE_FRAGMENTS = [
     'apps/web/src/features/settings/settings.html',
     'apps/web/src/features/chores/chores.html',
     'apps/web/src/features/shopping/shopping.html',
+    'apps/web/src/features/investments/investments.html',
     'apps/web/src/features/chat/chat.html',
     'apps/web/src/features/import/import.html'
 ];
@@ -30,7 +31,7 @@ export async function loadPages() {
             )
         );
 
-        const [loginHtml, dashHtml, transHtml, debtsHtml, salHtml, settingsHtml, choresHtml, shopHtml, chatHtml, importHtml] = results;
+        const [loginHtml, dashHtml, transHtml, debtsHtml, salHtml, settingsHtml, choresHtml, shopHtml, investmentsHtml, chatHtml, importHtml] = results;
 
         const appContainer = document.getElementById('appContainer');
         const mainContent = document.getElementById('mainContent');
@@ -46,6 +47,7 @@ export async function loadPages() {
         mainContent.insertAdjacentHTML('beforeend', settingsHtml);
         mainContent.insertAdjacentHTML('beforeend', choresHtml);
         mainContent.insertAdjacentHTML('beforeend', shopHtml);
+        mainContent.insertAdjacentHTML('beforeend', investmentsHtml);
 
         // Chat panel + overlays + modais → depois do appContainer
         appContainer.insertAdjacentHTML('afterend', chatHtml);

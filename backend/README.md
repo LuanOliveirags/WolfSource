@@ -2,6 +2,10 @@
 
 Este é o backend da aplicação WolfSource, desenvolvido com Python/Flask.
 
+> **Legado:** o frontend atual não usa esta API Flask. A API ativa de autenticação e notificações
+> é o Cloudflare Worker em [`workers/api/`](../workers/api/). As instruções abaixo servem apenas
+> para executar ou manter este backend legado.
+
 ## 🚀 Configuração
 
 ### Pré-requisitos

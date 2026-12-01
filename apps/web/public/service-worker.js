@@ -33,7 +33,7 @@ try {
 }
 // ===== FIM FIREBASE MESSAGING =====
 
-const CACHE_NAME = 'wolfsource-v41';
+const CACHE_NAME = 'wolfsource-v43';
 const URLS_TO_CACHE = [
   './',
   './index.html',
@@ -46,6 +46,7 @@ const URLS_TO_CACHE = [
   './apps/web/src/features/settings/settings.html',
   './apps/web/src/features/chores/chores.html',
   './apps/web/src/features/shopping/shopping.html',
+  './apps/web/src/features/investments/investments.html',
   './apps/web/src/features/chat/chat.html',
   './apps/web/src/features/import/import.html',
   // CSS — Global (styles)
@@ -66,6 +67,7 @@ const URLS_TO_CACHE = [
   './apps/web/src/features/settings/settings.css',
   './apps/web/src/features/chores/chores.css',
   './apps/web/src/features/shopping/shopping.css',
+  './apps/web/src/features/investments/investments.css',
   './apps/web/src/features/chat/chat.css',
   './apps/web/src/features/import/import.css',
   // JS — App Core & Entry
@@ -79,6 +81,8 @@ const URLS_TO_CACHE = [
   './packages/services/firebase/firebase.service.js',
   './packages/services/auth/auth.service.js',
   './packages/services/shopping/shopping.service.js',
+  './packages/services/investments/investments.service.js',
+  './packages/services/investments/investments.api.js',
   './packages/services/chores/chores.service.js',
   './packages/services/salaries/salaries.service.js',
   // JS — Features
@@ -90,6 +94,7 @@ const URLS_TO_CACHE = [
   './apps/web/src/features/salaries/salaries.js',
   './apps/web/src/features/chores/chores.js',
   './apps/web/src/features/shopping/shopping.js',
+  './apps/web/src/features/investments/investments.js',
   './apps/web/src/features/chat/chat.js',
   './apps/web/src/features/import/import.js',
   './packages/services/import/statement.parser.js',
