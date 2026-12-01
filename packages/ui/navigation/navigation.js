@@ -5,7 +5,7 @@
 import { state, isSuperAdmin, getFamilyId } from '../../core/state/store.js';
 import { showAlert, toDateStr } from '../../utils/helpers.js';
 import { firebaseReady, saveDataToStorage, loadDataFromStorage, exportData, importData, syncData, clearCache, syncAllToFirebase, allowRefresh, refreshIfStale } from '../../services/firebase/firebase.service.js';
-import { uploadAvatar, loginUser, registerUser, changeUserPassword, savePhoneNumber, saveRecado, loadUsersList, saveUserEdit, loadFamiliesListUI, createFamily, populateFamilySelects, loadFamily, applyUserToUI, logout, signInWithFirebase } from '../../services/auth/auth.service.js';
+import { uploadAvatar, loginUser, loginWithGoogle, isGoogleLoginAvailable, registerUser, changeUserPassword, savePhoneNumber, saveRecado, loadUsersList, saveUserEdit, loadFamiliesListUI, createFamily, populateFamilySelects, loadFamily, applyUserToUI, logout, signInWithFirebase } from '../../services/auth/auth.service.js';
 import { addTransaction, updateTransactionHistory } from '../../../apps/web/src/features/transactions/transactions.service.js';
 import { addDebt, resetDebtModal, setupDebtTypeListeners, setupDebtFilterListeners, updateDebtsList } from '../../../apps/web/src/features/debts/debts.js';
 import { addSalary, setupDeductionListeners, updateSalaryDisplay, updateSalaryHistory } from '../../../apps/web/src/features/salaries/salaries.js';
@@ -15,6 +15,37 @@ import { openShoppingPanel, setupShoppingListeners } from '../../../apps/web/src
 import { getNotifSettings, saveNotifSettings, enableNotifications, disableNotifications, checkAndNotify, isNotifSupported } from '../../services/notifications/notification.service.js';
 import { openChat, initChat, cleanupChat } from '../../../apps/web/src/features/chat/chat.js';
 import { APK_URL } from '../../services/firebase/firebase.config.js';
+import { openInvestments } from '../../../apps/web/src/features/investments/investments.js';
+
+// ===== ENTRAR NO APP (login por senha ou Google) =====
+// Mostra o dashboard primeiro (mesmo padrão do checkLoginStatus) e carrega o resto em seguida;
+// erros de sincronização não bloqueiam o dashboard.
+async function _enterApp(user, { firebaseSignedIn }) {
+  state.isLoggedIn = true;
+  state.user = user.login;
+  state.currentUser = user;
+  localStorage.setItem('user', JSON.stringify(user));
+  localStorage.setItem('loginTime', new Date().toISOString());
+
+  document.getElementById('loginContainer').classList.remove('active');
+  document.getElementById('appContainer').classList.add('active');
+  applyUserToUI();
+
+  if (!firebaseSignedIn) await signInWithFirebase(user.id, user.familyId).catch(() => {});
+
+  try {
+    await loadFamily();
+  } catch (famErr) {
+    console.warn('⚠️ Erro ao carregar família (não bloqueia login):', famErr);
+  }
+
+  await loadDataFromStorage();
+
+  applyUserToUI();
+  updateDashboard();
+
+  allowRefresh(true); // Reabilita refresh após login completo
+}
 
 // ===== INSTALAR APP =====
 function _setupInstallBtn() {
@@ -119,15 +150,20 @@ function initializeTheme() {
 function toggleTheme() {
   const current = localStorage.getItem('theme') || 'light';
   applyTheme(current === 'dark' ? 'light' : 'dark');
+  // Gráficos leem as cores dos tokens CSS — redesenha com o tema novo
+  if (state.isLoggedIn) updateDashboard();
 }
 
 function applyTheme(theme) {
+  const metaTheme = document.getElementById('metaThemeColor') || document.querySelector('meta[name="theme-color"]');
   if (theme === 'dark') {
     document.documentElement.setAttribute('data-theme', 'dark');
     updateThemeIcon('light_mode');
+    if (metaTheme) metaTheme.setAttribute('content', '#070B13');
   } else {
     document.documentElement.removeAttribute('data-theme');
     updateThemeIcon('dark_mode');
+    if (metaTheme) metaTheme.setAttribute('content', '#F6F3EB');
   }
   localStorage.setItem('theme', theme);
 }
@@ -185,14 +221,15 @@ export function initMonthScroller() {
 
 export function selectMonth(monthIndex, year) {
   const y = year || new Date().getFullYear();
-  document.getElementById('monthFilter').value = `${y}-${String(monthIndex + 1).padStart(2, '0')}`;
+  const monthKey = `${y}-${String(monthIndex + 1).padStart(2, '0')}`;
+  document.getElementById('monthFilter').value = monthKey;
   document.querySelectorAll('.month-btn').forEach((btn, i) => btn.classList.toggle('active', i === monthIndex));
   updateDashboard();
-  updateSalaryDisplay();
+  updateSalaryDisplay({ syncMonthKey: monthKey });
 }
 
 // ===== WEEK SCROLLER =====
-export function initWeekScroller() {
+export function initWeekScroller({ showAll = false } = {}) {
   const scroller = document.getElementById('weekScroller');
   if (!scroller) return;
   const today = new Date();
@@ -202,18 +239,25 @@ export function initWeekScroller() {
   weekStart.setDate(today.getDate() - dayOfWeek);
 
   const days = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
-  const html = [];
+  // Chip "Tudo": mostra o histórico completo (sem filtro de dia/mês)
+  const html = [`<button class="week-day-btn week-day-all ${showAll ? 'active' : ''}" data-date="" onclick="selectWeekDay(null)">
+      <span class="wday-name">Tudo</span><span class="wday-num"><i class="fa-solid fa-list"></i></span>
+    </button>`];
   for (let i = 0; i < 7; i++) {
     const d = new Date(weekStart);
     d.setDate(weekStart.getDate() + i);
     const dStr = toDateStr(d);
-    const isToday = dStr === todayStr;
-    html.push(`<button class="week-day-btn ${isToday ? 'active' : ''}" data-date="${dStr}" onclick="selectWeekDay('${dStr}')">
+    const isActive = !showAll && dStr === todayStr;
+    html.push(`<button class="week-day-btn ${isActive ? 'active' : ''}" data-date="${dStr}" onclick="selectWeekDay('${dStr}')">
       <span class="wday-name">${days[d.getDay()]}</span><span class="wday-num">${d.getDate()}</span>
     </button>`);
   }
   scroller.innerHTML = html.join('');
-  state.selectedDay = todayStr;
+  state.selectedDay = showAll ? null : todayStr;
+  if (showAll) {
+    const monthInput = document.getElementById('historyMonth');
+    if (monthInput) monthInput.value = '';
+  }
   requestAnimationFrame(() => {
     const active = scroller.querySelector('.week-day-btn.active');
     if (active) {
@@ -225,13 +269,17 @@ export function initWeekScroller() {
 }
 
 export function selectWeekDay(dateStr) {
-  state.selectedDay = dateStr;
-  document.querySelectorAll('.week-day-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.date === dateStr));
+  state.selectedDay = dateStr || null;
+  if (!dateStr) {
+    const monthInput = document.getElementById('historyMonth');
+    if (monthInput) monthInput.value = '';
+  }
+  document.querySelectorAll('.week-day-btn').forEach(btn => btn.classList.toggle('active', (btn.dataset.date || null) === (dateStr || null)));
   updateTransactionHistory();
 }
 
 // ===== TROCA DE ABAS =====
-export function switchTab(tabName) {
+export function switchTab(tabName, { showAll = false } = {}) {
   document.querySelectorAll('.tab-content').forEach(tab => tab.classList.remove('active'));
   document.querySelectorAll('.bottom-nav-item').forEach(btn => btn.classList.remove('active'));
 
@@ -246,10 +294,11 @@ export function switchTab(tabName) {
   if (tabBtn) tabBtn.classList.add('active');
 
   if (tabName === 'dashboard') { updateDashboard(); initMonthScroller(); refreshIfStale(); }
-  else if (tabName === 'transactions') { initWeekScroller(); updateTransactionHistory(); }
+  else if (tabName === 'transactions') { initWeekScroller({ showAll }); updateTransactionHistory(); }
   else if (tabName === 'debts') { updateDebtsList(); }
   else if (tabName === 'salaries') { updateSalaryDisplay(); }
   else if (tabName === 'shopping') { openShoppingPanel(); }
+  else if (tabName === 'investments') { openInvestments(); }
   else if (tabName === 'chores') {
     if (getFamilyId() !== 'family-wolfsource') { switchTab('dashboard'); return; }
     openChoresTab();
@@ -277,13 +326,26 @@ function handleQuickAction(action) {
     setTimeout(() => document.getElementById('salaryModal').classList.add('active'), 300);
   } else if (action === 'shopping') {
     switchTab('shopping');
+  } else if (action === 'investments') {
+    switchTab('investments');
   } else if (action === 'settings') {
     switchTab('settings');
   } else if (action === 'chores') {
     switchTab('chores');
   } else if (action === 'chat') {
     openChat();
+  } else if (action === 'import') {
+    window.openImportModal?.();
   }
+}
+window.triggerQuickAction = handleQuickAction;
+
+// ===== DATA NO HEADER =====
+function initHeaderDatePill() {
+  const pill = document.getElementById('headerDatePill');
+  if (!pill) return;
+  const formatted = new Date().toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: 'short' }).replace('.', '');
+  pill.textContent = formatted.charAt(0).toUpperCase() + formatted.slice(1);
 }
 
 // ===== SETUP EVENT LISTENERS =====
@@ -333,34 +395,8 @@ export function setupEventListeners() {
       const user = await loginUser(login, password);
       if (user) {
         errorDiv.classList.remove('show');
-        state.isLoggedIn = true;
-        state.user = user.login;
-        state.currentUser = user;
-        localStorage.setItem('user', JSON.stringify(user));
-        localStorage.setItem('loginTime', new Date().toISOString());
-        
-        // Mostra o dashboard PRIMEIRO (mesmo padrão do checkLoginStatus)
-        document.getElementById('loginContainer').classList.remove('active');
-        document.getElementById('appContainer').classList.add('active');
-        applyUserToUI();
         this.reset();
-        
-        // Firebase Auth + carrega dados em background — erros NÃO bloqueiam o dashboard
-        await signInWithFirebase(user.id, user.familyId).catch(() => {});
-
-        try {
-          await loadFamily();
-        } catch (famErr) {
-          console.warn('⚠️ Erro ao carregar família (não bloqueia login):', famErr);
-        }
-        
-        await loadDataFromStorage();
-        
-        applyUserToUI();
-        updateDashboard();
-        
-        allowRefresh(true); // Reabilita refresh após login completo
-        
+        await _enterApp(user, { firebaseSignedIn: false });
       } else {
         errorDiv.textContent = 'Usuário ou senha incorretos!';
         errorDiv.classList.add('show');
@@ -376,6 +412,40 @@ export function setupEventListeners() {
       submitBtn.innerHTML = '<span>Entrar</span><i class="fa-solid fa-arrow-right"></i>';
     }
   });
+
+  // Entrar com Google (some no APK, onde o popup não funciona)
+  const googleBtn = document.getElementById('googleLoginBtn');
+  if (googleBtn) {
+    if (!isGoogleLoginAvailable()) {
+      document.getElementById('googleLoginWrap')?.setAttribute('hidden', '');
+    } else {
+      googleBtn.addEventListener('click', async () => {
+        const errorDiv = document.getElementById('loginError');
+        const original = googleBtn.innerHTML;
+        allowRefresh(false);
+        googleBtn.disabled = true;
+        googleBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Entrando...';
+        errorDiv.classList.remove('show');
+        try {
+          const user = await loginWithGoogle();
+          if (user) {
+            document.getElementById('loginForm')?.reset();
+            await _enterApp(user, { firebaseSignedIn: true });
+          } else {
+            allowRefresh(true); // popup fechado
+          }
+        } catch (err) {
+          console.error('❌ Erro no login com Google:', err);
+          errorDiv.textContent = err.message || 'Erro ao entrar com o Google.';
+          errorDiv.classList.add('show');
+          allowRefresh(true);
+        } finally {
+          googleBtn.disabled = false;
+          googleBtn.innerHTML = original;
+        }
+      });
+    }
+  }
 
   // Logout — limpa chat antes de sair
   document.getElementById('logoutBtn')?.addEventListener('click', () => {
@@ -608,6 +678,7 @@ export function setupEventListeners() {
 
   // Initialize theme on load
   initializeTheme();
+  initHeaderDatePill();
 
   // Feature-specific setup
   setupDeductionListeners();
@@ -620,21 +691,12 @@ export function setupEventListeners() {
 
   // Salary month filter
   const salaryMonthFilter = document.getElementById('salaryMonthFilter');
-  if (salaryMonthFilter) salaryMonthFilter.addEventListener('change', () => updateSalaryHistory());
+  if (salaryMonthFilter) salaryMonthFilter.addEventListener('change', () => updateSalaryDisplay({ fromSalaryFilter: true }));
 
   // Resize handler for charts
   window.addEventListener('resize', () => {
     if (document.querySelector('.tab-content.active')?.id === 'dashboard') {
-      const monthVal = document.getElementById('monthFilter').value;
-      let month, year;
-      if (monthVal) { const p = monthVal.split('-'); year = parseInt(p[0]); month = parseInt(p[1]) - 1; }
-      else { const n = new Date(); month = n.getMonth(); year = n.getFullYear(); }
-      const monthTransactions = state.transactions.filter(t => {
-        const tDate = new Date(t.date + 'T12:00:00');
-        return tDate.getMonth() === month && tDate.getFullYear() === year;
-      });
-      const monthDebts = state.debts.filter(d => d.status === 'active');
-      updateCharts(monthTransactions, monthDebts);
+      updateDashboard();
     }
   });
 

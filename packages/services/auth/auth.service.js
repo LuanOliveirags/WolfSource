@@ -39,13 +39,21 @@ export async function signInWithFirebase(userId, familyId) {
     }
     if (!res.ok) {
       console.warn('[Auth] Falha ao obter custom token:', res.status);
+      _warnAuthFailed();
       return;
     }
     const { token } = await res.json();
     await auth.signInWithCustomToken(token);
   } catch (e) {
     console.warn('[Auth] signInWithFirebase falhou (não bloqueia login):', e);
+    _warnAuthFailed();
   }
+}
+
+// Sem o login no Firebase, nada é lido nem gravado no servidor: avisa em vez de falhar em silêncio.
+function _warnAuthFailed() {
+  if (auth?.currentUser) return; // sessão anterior ainda válida: segue sincronizando
+  showAlert('Não consegui conectar ao servidor. Os dados deste aparelho não estão sincronizando. Verifique a internet ou atualize o app.', 'warning');
 }
 
 // Aguarda o Firebase restaurar a sessão persistida do storage (uma vez só).
@@ -132,6 +140,60 @@ export async function loginUser(login, password) {
       throw new Error('Sem permissão no Firestore. Verifique as regras de segurança.');
     }
     throw new Error(`Erro ao conectar com o servidor: ${error.message}`);
+  }
+}
+
+// ===== LOGIN COM GOOGLE =====
+// Popup do Google no Firebase Auth → o backend confere o e-mail e devolve a sessão do usuário
+// cadastrado com esse e-mail (mesmo uid e claims do login por senha).
+// No APK (Capacitor) o popup não funciona dentro do WebView, então o botão fica escondido.
+export function isGoogleLoginAvailable() {
+  const isNative = typeof window.Capacitor !== 'undefined' && window.Capacitor.isNativePlatform?.();
+  return !!auth && typeof firebase !== 'undefined' && !!firebase.auth?.GoogleAuthProvider && !isNative;
+}
+
+const GOOGLE_POPUP_ERRORS = {
+  'auth/popup-blocked': 'O navegador bloqueou a janela do Google. Libere pop-ups para este site e tente de novo.',
+  'auth/unauthorized-domain': 'Este endereço não está autorizado no Firebase para entrar com Google.',
+  'auth/operation-not-supported-in-this-environment': 'Entrar com Google não funciona neste aplicativo. Use usuário e senha.',
+  'auth/network-request-failed': 'Sem conexão com a internet. Tente de novo.'
+};
+
+/** Retorna o usuário do Firestore, ou null se a pessoa fechou o popup. */
+export async function loginWithGoogle() {
+  if (!firebaseReady || !auth) throw new Error('Firebase não disponível. Verifique a conexão.');
+
+  const provider = new firebase.auth.GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+
+  let cred;
+  try {
+    cred = await auth.signInWithPopup(provider);
+  } catch (e) {
+    if (e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request') return null;
+    console.warn('[Auth] Popup do Google falhou:', e);
+    throw new Error(GOOGLE_POPUP_ERRORS[e.code] || 'Não foi possível entrar com o Google.');
+  }
+
+  try {
+    const idToken = await cred.user.getIdToken();
+    const res = await fetch(`${BACKEND_URL}/api/auth/google`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken })
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok || !body.token) throw new Error(body.error || 'Não foi possível entrar com o Google.');
+
+    // Troca a sessão do Google pela sessão do usuário do WolfSource (claims familyId/role)
+    await auth.signInWithCustomToken(body.token);
+    const doc = await db.collection('users').doc(body.userId).get();
+    if (!doc.exists) throw new Error('Usuário não encontrado.');
+    return doc.data();
+  } catch (e) {
+    await auth.signOut().catch(() => {});
+    if (e instanceof TypeError) throw new Error('Não consegui falar com o servidor. Verifique a internet e tente de novo.');
+    throw e;
   }
 }
 
@@ -273,22 +335,14 @@ export function renderPersonIncomeCards() {
   const container = document.querySelector('.person-cards-grid');
   if (!container) return;
   const members = state.familyMembers || [];
-  const gradients = [
-    ['#1e3a8a', '#1e1b6e'],
-    ['#9d174d', '#701a75'],
-    ['#065f46', '#064e3b'],
-    ['#9a3412', '#7c2d12'],
-    ['#5b21b6', '#4c1d95'],
-    ['#0e7490', '#155e75']
-  ];
+  const TONE_COUNT = 6; // tons de avatar definidos em salaries.css (.person-tone-0..5)
   const icons = ['fa-user-tie', 'fa-user', 'fa-user-astronaut', 'fa-user-ninja', 'fa-user-secret', 'fa-user-graduate'];
   let html = '';
   members.forEach((m, i) => {
     const slug = m.name.replace(/\s+/g, '_');
-    const [g1, g2] = gradients[i % gradients.length];
-    const fullWidthStyle = members.length === 1 ? ';grid-column:1/-1' : '';
+    const fullWidthStyle = members.length === 1 ? 'grid-column:1/-1' : '';
     html += `
-      <div class="person-income-card" style="background:linear-gradient(135deg, ${g1}, ${g2})${fullWidthStyle}">
+      <div class="person-income-card person-tone-${i % TONE_COUNT}" style="${fullWidthStyle}">
         <div class="pic-header">
           <div class="pic-avatar">${m.name.toLowerCase().startsWith('bianca') ? '<img src="assets/images/bianca.jpeg" alt="Bianca" style="width:100%;height:100%;object-fit:cover;border-radius:50%">' : m.name.toLowerCase().startsWith('luan') ? '<img src="assets/images/luan.jpg" alt="Luan" style="width:100%;height:100%;object-fit:cover;border-radius:50%">' : m.name.toLowerCase().startsWith('monica') ? '<img src="assets/images/Monica.png" alt="Monica" style="width:100%;height:100%;object-fit:cover;border-radius:50%">' : '<i class="fa-solid ' + icons[i % icons.length] + '"></i>'}</div>
           <span class="pic-name">${m.name}</span>
@@ -299,18 +353,22 @@ export function renderPersonIncomeCards() {
             <span class="pic-salary-val" id="salary_${slug}">R$ 0,00</span>
           </div>
           <div class="pic-salary-row pic-vr-row">
-            <span class="pic-salary-label"><i class="fa-solid fa-utensils"></i> VR/VA</span>
+            <span class="pic-salary-label"><i class="fa-solid fa-utensils"></i> VR</span>
             <span class="pic-salary-val pic-vr-val" id="vr_${slug}">R$ 0,00</span>
+          </div>
+          <div class="pic-salary-row pic-va-row">
+            <span class="pic-salary-label"><i class="fa-solid fa-basket-shopping"></i> VA</span>
+            <span class="pic-salary-val pic-va-val" id="va_${slug}">R$ 0,00</span>
           </div>
         </div>
         <p class="salary-annual" id="annual_${slug}">Anual: R$ 0,00</p>
       </div>`;
   });
   if (members.length > 1) html += `
-    <div class="person-income-card combined-card" style="grid-column: 1 / -1;">
+    <div class="person-income-card combined-card">
       <div class="pic-header">
         <div class="pic-avatar combined-avatar"><i class="fa-solid fa-users"></i></div>
-        <span class="pic-name">Combinado</span>
+        <span class="pic-name">Renda da família</span>
       </div>
       <div class="pic-combined-grid">
         <div class="pic-combined-item">
@@ -320,9 +378,14 @@ export function renderPersonIncomeCards() {
         </div>
         <div class="pic-combined-divider"></div>
         <div class="pic-combined-item pic-combined-vr">
-          <span class="pic-combined-label"><i class="fa-solid fa-utensils"></i> VR/VA</span>
+          <span class="pic-combined-label"><i class="fa-solid fa-utensils"></i> VR</span>
           <span class="pic-combined-val pic-vr-val" id="combinedVR">R$ 0,00</span>
           <span class="pic-combined-sub" id="combinedVRAnnual">Anual: R$ 0,00</span>
+        </div>
+        <div class="pic-combined-item pic-combined-va">
+          <span class="pic-combined-label"><i class="fa-solid fa-basket-shopping"></i> VA</span>
+          <span class="pic-combined-val pic-va-val" id="combinedVA">R$ 0,00</span>
+          <span class="pic-combined-sub" id="combinedVAAnnual">Anual: R$ 0,00</span>
         </div>
       </div>
     </div>`;
@@ -459,6 +522,8 @@ export function applyUserToUI() {
   if (!user) return;
   const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
   set('headerUserName', user.fullName);
+  const hour = new Date().getHours();
+  set('headerGreeting', hour < 12 ? 'Bom dia,' : hour < 18 ? 'Boa tarde,' : 'Boa noite,');
   set('settingsUserName', user.fullName);
   set('settingsUserEmail', user.email);
 

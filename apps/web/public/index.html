@@ -3,7 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" content="#3D6A8E">
+    <meta name="theme-color" content="#F6F3EB" id="metaThemeColor">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="WolfSource">
+    <meta name="format-detection" content="telephone=no">
     <meta name="description" content="App de Gestão financeira pessoal - WolfSource - Gestão Financeira">
     <meta name="keywords" content="Finanças, despesas, Gestão, PWA">
 
@@ -13,8 +18,10 @@
     <link rel="icon" type="image/png" sizes="96x96" href="assets/images/icon-any-96.png">
     <link rel="apple-touch-icon" sizes="180x180" href="assets/images/apple-touch-icon.png">
 
-    <!-- Inter Font -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Fonts: Inter (texto) + Bricolage Grotesque (display / números) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
     <!-- Font Awesome 6 -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous">
@@ -36,7 +43,9 @@
     <link rel="stylesheet" href="apps/web/src/features/settings/settings.css">
     <link rel="stylesheet" href="apps/web/src/features/chores/chores.css">
     <link rel="stylesheet" href="apps/web/src/features/shopping/shopping.css">
+    <link rel="stylesheet" href="apps/web/src/features/investments/investments.css">
     <link rel="stylesheet" href="apps/web/src/features/chat/chat.css">
+    <link rel="stylesheet" href="apps/web/src/features/import/import.css">
     <!-- CSS Files — Responsive (must be last to override) -->
     <link rel="stylesheet" href="apps/web/src/styles/responsive.css">
 
@@ -51,15 +60,14 @@
         <header class="header">
             <div class="header-content">
                 <div class="header-left">
-                    <div class="header-avatar-wrap" id="headerAvatarWrap" role="button" tabindex="0" title="Ver foto de perfil" aria-label="Ver foto de perfil ampliada">
-                        <img id="headerAvatar" src="assets/images/lopes-logo-opt.png" alt="WolfSource - Gestão Financeira" class="profile-logo-small">
-                    </div>
+                    <img src="assets/images/lopes-logo-opt.png" alt="" class="header-mark" aria-hidden="true">
                     <div class="header-text">
-                        <p class="header-greeting"></p>
+                        <p class="header-greeting" id="headerGreeting">Olá</p>
                         <h2 class="header-title" id="headerUserName" role="button" tabindex="0" title="Abrir perfil" aria-label="Abrir configurações de perfil">Usuário</h2>
                     </div>
                 </div>
                 <div class="header-actions">
+                    <span class="header-date-pill" id="headerDatePill" aria-hidden="true"></span>
                     <button id="offlineBadge" class="header-badge-btn" style="display: none;" title="Offline">
                         <i class="fa-solid fa-wifi-slash"></i>
                     </button>
@@ -69,29 +77,68 @@
                     <button id="logoutBtn" class="header-icon-btn logout-btn" title="Sair">
                         <i class="fa-solid fa-right-from-bracket"></i>
                     </button>
+                    <div class="header-avatar-wrap" id="headerAvatarWrap" role="button" tabindex="0" title="Ver foto de perfil" aria-label="Ver foto de perfil ampliada">
+                        <img id="headerAvatar" src="assets/images/lopes-logo-opt.png" alt="WolfSource - Gestão Financeira" class="profile-logo-small">
+                    </div>
                 </div>
             </div>
         </header>
 
-        <!-- Bottom Navigation -->
-        <nav class="bottom-nav">
+        <!-- Bottom Navigation / Desktop Sidebar -->
+        <nav class="bottom-nav" aria-label="Navegação principal">
             <div class="sidebar-brand">
-                <img src="assets/images/lopes-logo-opt.png" alt="WolfSource" class="sidebar-brand-logo">
+                <div class="sidebar-brand-emblem">
+                    <img src="assets/images/lopes-logo-opt.png" alt="WolfSource" class="sidebar-brand-logo">
+                </div>
+                <div class="sidebar-brand-text">
+                    <span class="sidebar-brand-name">WolfSource</span>
+                    <span class="sidebar-brand-tag">Wealth &amp; Family</span>
+                </div>
             </div>
+            <p class="sidebar-section-label">Navegação</p>
             <button class="bottom-nav-item active" data-tab="dashboard">
                 <span class="nav-icon-wrap"><i class="fa-solid fa-chart-pie"></i></span>
                 <span class="nav-label">Status</span>
+            </button>
+            <button class="bottom-nav-item nav-desktop-only" data-tab="transactions">
+                <span class="nav-icon-wrap"><i class="fa-solid fa-arrow-right-arrow-left"></i></span>
+                <span class="nav-label">Transações</span>
             </button>
             <button class="bottom-nav-item" data-tab="debts">
                 <span class="nav-icon-wrap"><i class="fa-solid fa-credit-card"></i></span>
                 <span class="nav-label">Dívidas</span>
             </button>
+            <button class="bottom-nav-item nav-desktop-only" data-tab="investments">
+                <span class="nav-icon-wrap"><i class="fa-solid fa-chart-line"></i></span>
+                <span class="nav-label">Mercado</span>
+            </button>
             <div class="fab-container">
                 <button id="fabBtn" class="fab-btn" aria-label="Adicionar">
                     <i class="fa-solid fa-plus fab-plus"></i>
+                    <span class="fab-label">Ações rápidas</span>
                     <span class="chat-fab-dot" id="chatFabDot" style="display:none" aria-label="Mensagens não lidas"></span>
                 </button>
                 <div id="quickActionsMenu" class="quick-actions-menu">
+                    <button class="quick-action-item" data-action="transaction">
+                        <div class="qa-icon-wrap"><i class="fa-solid fa-arrow-right-arrow-left"></i></div>
+                        <span class="action-label">Transação</span>
+                    </button>
+                    <button class="quick-action-item" data-action="import">
+                        <div class="qa-icon-wrap"><i class="fa-solid fa-file-import"></i></div>
+                        <span class="action-label">Importar extrato</span>
+                    </button>
+                    <button class="quick-action-item" data-action="salary">
+                        <div class="qa-icon-wrap qa-salary-wrap"><i class="fa-solid fa-file-invoice-dollar"></i></div>
+                        <span class="action-label">Ler holerite</span>
+                    </button>
+                    <button class="quick-action-item" data-action="debt">
+                        <div class="qa-icon-wrap qa-debt-wrap"><i class="fa-solid fa-credit-card"></i></div>
+                        <span class="action-label">Nova dívida</span>
+                    </button>
+                    <button class="quick-action-item" data-action="investments">
+                        <div class="qa-icon-wrap"><i class="fa-solid fa-chart-line"></i></div>
+                        <span class="action-label">Bolsa de valores</span>
+                    </button>
                     <button class="quick-action-item" data-action="chat">
                         <div class="qa-icon-wrap qa-chat-wrap">
                             <i class="fa-solid fa-comments"></i>
@@ -103,13 +150,9 @@
                         <div class="qa-icon-wrap"><i class="fa-solid fa-broom"></i></div>
                         <span class="action-label">Tarefas</span>
                     </button>
-                    <button class="quick-action-item" data-action="transaction">
-                        <div class="qa-icon-wrap"><i class="fa-solid fa-arrow-right-arrow-left"></i></div>
-                        <span class="action-label">Transação</span>
-                    </button>
                     <button class="quick-action-item" data-action="settings">
                         <div class="qa-icon-wrap"><i class="fa-solid fa-gear"></i></div>
-                        <span class="action-label">Config</span>
+                        <span class="action-label">Ajustes</span>
                     </button>
                 </div>
             </div>
@@ -121,10 +164,16 @@
                 <span class="nav-icon-wrap"><i class="fa-solid fa-cart-shopping"></i></span>
                 <span class="nav-label">Compras</span>
             </button>
-            <button class="bottom-nav-item" data-tab="settings" id="settingsNavBtn" style="display:none">
-                <span class="nav-icon-wrap"><i class="fa-solid fa-gear"></i></span>
-                <span class="nav-label">Config</span>
+            <button class="bottom-nav-item nav-desktop-only" data-tab="settings" id="settingsNavBtn">
+                <span class="nav-icon-wrap"><i class="fa-solid fa-sliders"></i></span>
+                <span class="nav-label">Ajustes</span>
             </button>
+            <div class="sidebar-footer">
+                <div class="sidebar-sync-pill">
+                    <span class="sidebar-sync-dot"></span>
+                    <span>Nuvem sincronizada</span>
+                </div>
+            </div>
         </nav>
 
         <!-- Main Content -->

@@ -11,40 +11,21 @@ npm run dev        # monta www/ e serve em http://localhost:3000
 > O login usa `crypto.subtle` para hash de senha — essa API só funciona em HTTPS ou `localhost`.
 > Acessar via IP desabilita a API e o login quebra.
 
-## Backend (Flask + Firebase Admin)
+## API
 
-O app depende do backend para gerar custom tokens do Firebase Auth. Em desenvolvimento, rode localmente:
+A aplicação web usa o Cloudflare Worker definido por `BACKEND_URL` em
+`packages/services/firebase/firebase.config.js` para login, notificações e cotações individuais
+da carteira. O painel geral da bolsa consulta a lista pública de cotações da brapi.dev diretamente
+do navegador, sem chave. `npm run dev` inicia apenas o servidor web; as chamadas ao Worker
+continuam usando essa URL configurada.
+O código do Worker fica em `workers/api/`.
 
-```bash
-cd backend
-pip install -r requirements.txt
-python app.py      # inicia em http://localhost:5000
-```
-
-O frontend detecta automaticamente o ambiente:
-- `localhost` → usa `http://localhost:5000`
-- Produção → usa Railway (`https://aware-delight-production-2e59.up.railway.app`)
-
-### Configurar `.env` local
-
-Crie `backend/.env` com o JSON da service account do Firebase:
-
-```env
-SECRET_KEY=wolfsource-dev-key
-FLASK_ENV=development
-PORT=5000
-FIREBASE_SERVICE_ACCOUNT_JSON={"type":"service_account","project_id":"financeiro-lopes",...}
-```
-
-Gere o JSON em: Firebase Console → Configurações → Contas de serviço → Gerar nova chave privada.
-
-> O arquivo `backend/.env` está no `.gitignore` — nunca commitar com credenciais reais.
-
-### Deploy no Railway
-
-1. No painel Railway → Settings → **Root Directory** → definir como `backend`
-2. Adicionar variável de ambiente `FIREBASE_SERVICE_ACCOUNT_JSON` com o JSON da service account
-3. Push em `main` → Railway redeploy automático (usa o `backend/Procfile`)
+O diretório `backend/` contém a API Flask legada e não é usado pelo frontend atual. Não é
+necessário iniciar o Flask nem criar `backend/.env` para rodar a aplicação web.
+Para habilitar cotações individuais de tickers que exigem autenticação na brapi, cadastre
+`BRAPI_API_KEY` como segredo no Worker (`npx wrangler secret put BRAPI_API_KEY`, em `workers/api/`).
+O token não deve ser colocado no código frontend. O painel usa BOVA11 como proxy do Ibovespa,
+não como se fosse a cotação oficial do índice.
 
 ## Visualizar o fonte diretamente
 
@@ -65,7 +46,8 @@ Use sempre `npm run dev`.
 | Navegação / header | `packages/ui/navigation/` |
 | Firebase config | `packages/services/firebase/firebase.config.js` |
 | Estado global | `packages/core/state/store.js` |
-| Backend API | `backend/app.py` |
+| API atual (Cloudflare Worker) | `workers/api/src/` |
+| API Flask legada (não usada pelo frontend) | `backend/` |
 
 ## Deploy
 

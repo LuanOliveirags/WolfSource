@@ -1,7 +1,10 @@
 <!-- ====== SALARIES TAB ====== --> <!-- Aba de salários/entradas -->
 <section id="salaries" class="tab-content">
     <div class="page-header">
-        <h2 class="page-title">WolfSource</h2>
+        <div class="page-heading">
+            <p class="page-eyebrow">Entradas</p>
+            <h2 class="page-title">Salários</h2>
+        </div>
         <button id="addSalaryBtn" class="add-new-btn">
             <i class="fa-solid fa-plus"></i> Nova entrada
         </button>
@@ -15,6 +18,20 @@
                 <button class="close modal-close-btn"><i class="fa-solid fa-xmark"></i></button>
             </div>
             <form id="salaryForm">
+                <!-- Leitura do holerite: preenche o formulário -->
+                <div class="payslip-reader">
+                    <button type="button" class="payslip-btn" id="payslipBtn">
+                        <span class="payslip-btn-icon"><i class="fa-solid fa-file-invoice-dollar"></i></span>
+                        <span class="payslip-btn-text">
+                            <strong id="payslipBtnTitle">Ler holerite</strong>
+                            <small id="payslipBtnSub">PDF ou foto: preenche os valores para você</small>
+                        </span>
+                        <i class="fa-solid fa-chevron-right payslip-btn-arrow"></i>
+                    </button>
+                    <input type="file" id="payslipInput" accept=".pdf,application/pdf,image/*" hidden>
+                    <div class="payslip-result" id="payslipResult" hidden></div>
+                </div>
+
                 <div class="form-group">
                     <label>Tipo de entrada</label>
                     <div class="salary-type-toggle">
@@ -22,7 +39,10 @@
                             <i class="fa-solid fa-sack-dollar"></i> Salário
                         </button>
                         <button type="button" class="salary-type-btn" data-type="vr" id="btnVR">
-                            <i class="fa-solid fa-utensils"></i> VR / VA
+                            <i class="fa-solid fa-utensils"></i> VR
+                        </button>
+                        <button type="button" class="salary-type-btn" data-type="va" id="btnVA">
+                            <i class="fa-solid fa-basket-shopping"></i> VA
                         </button>
                     </div>
                     <input type="hidden" id="salaryType" value="salario">
@@ -119,8 +139,8 @@
     </div>
 
     <div class="list-section">
-        <div class="list-section-header" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-            <h3>Histórico de Entradas</h3>
+        <div class="list-section-header">
+            <h3>Histórico de entradas</h3>
             <div class="salary-month-filter">
                 <select id="salaryMonthFilter" class="salary-month-select">
                     <!-- Populated by JS -->

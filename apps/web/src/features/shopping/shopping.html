@@ -4,9 +4,17 @@
 
     <!-- LISTS VIEW -->
     <div id="shoppingListsView" class="shopping-view">
-        <div class="shopping-header">
-            <h2><i class="fa-solid fa-cart-shopping"></i> Compras da Casa</h2>
-            <button class="shopping-action-btn" id="shopNewListBtn" title="Nova lista"><i class="fa-solid fa-plus"></i></button>
+        <div class="page-header shopping-page-header">
+            <div class="page-heading">
+                <p class="page-eyebrow">Casa</p>
+                <h2 class="page-title">Compras</h2>
+            </div>
+            <div class="page-header-actions">
+                <button class="btn-secondary shop-header-month-btn" id="shopUsePrincipalsTopBtn" style="display:none" title="Gerar listas para outro mês a partir das principais">
+                    <i class="fa-solid fa-star"></i> <span class="hide-sm">Usar principais</span>
+                </button>
+                <button class="add-new-btn" id="shopNewListBtn" title="Nova lista"><i class="fa-solid fa-plus"></i> Nova lista</button>
+            </div>
         </div>
         <div class="shopping-body" id="shoppingListsBody"></div>
     </div>
@@ -17,6 +25,12 @@
             <button class="shopping-back-btn" id="shoppingBackBtn"><i class="fa-solid fa-arrow-left"></i></button>
             <h2 id="shoppingDetailTitle">Lista</h2>
             <div class="shopping-header-actions">
+                <button class="shopping-action-btn shopping-principal-btn" id="shoppingPrincipalBtn" title="Salvar como lista principal">
+                    <i class="fa-regular fa-star"></i>
+                </button>
+                <button class="shopping-action-btn" id="shoppingUseInMonthBtn" title="Usar esta lista em outro mês">
+                    <i class="fa-regular fa-calendar-plus"></i>
+                </button>
                 <button class="shopping-action-btn shopping-delete-btn" id="shoppingDeleteListBtn" title="Excluir"><i class="fa-solid fa-trash"></i></button>
             </div>
         </div>
@@ -44,10 +58,44 @@
             <div class="shop-store-selector" id="shopStoreSelector"></div>
             <div class="form-group">
                 <label for="shoppingNewListName">Nome da lista</label>
-                <input type="text" id="shoppingNewListName" placeholder="Ex: Compras da semana" maxlength="60">
+                <input type="text" id="shoppingNewListName" placeholder="Ex: Janeiro" maxlength="60">
+            </div>
+            <div class="shop-newlist-options">
+                <label class="shop-toggle-label" id="shopNewListFromPrincipalWrap" style="display:none">
+                    <input type="checkbox" id="shopNewListFromPrincipal" checked>
+                    <span class="shop-toggle-text" id="shopNewListFromPrincipalText"><i class="fa-solid fa-wand-magic-sparkles"></i> Puxar itens da lista principal deste mercado</span>
+                </label>
+                <label class="shop-toggle-label">
+                    <input type="checkbox" id="shoppingNewListPrincipal">
+                    <span class="shop-toggle-text"><i class="fa-solid fa-star" style="color:var(--gold-deep)"></i> Cadastrar como lista principal (modelo mensal)</span>
+                </label>
             </div>
             <button class="btn-primary" id="shopConfirmNewListBtn">
                 <i class="fa-solid fa-check"></i> Criar Lista
+            </button>
+        </div>
+    </div>
+
+    <!-- USE PRINCIPAL IN ANOTHER MONTH MODAL -->
+    <div id="shoppingUsePrincipalModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3><i class="fa-solid fa-calendar-check"></i> Usar em outro mês</h3>
+                <button class="close modal-close-btn"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <p class="shop-use-month-sub">Escolha o mês para criar novas listas ativas já preenchidas com todos os itens, quantidades e preços estimados.</p>
+            <label class="shop-modal-label">Qual mês?</label>
+            <div class="shop-month-chips" id="shopPrincipalMonthChips"></div>
+            <div class="form-group">
+                <label for="shopPrincipalTargetName">Nome da lista para o mês</label>
+                <input type="text" id="shopPrincipalTargetName" placeholder="Ex: Janeiro" maxlength="60">
+            </div>
+            <div id="shopPrincipalChecklistWrap">
+                <label class="shop-modal-label">Mercados / listas para gerar</label>
+                <div class="shop-principal-checklist" id="shopPrincipalChecklist"></div>
+            </div>
+            <button class="btn-primary" id="shopConfirmUsePrincipalBtn">
+                <i class="fa-solid fa-copy"></i> Gerar para o mês
             </button>
         </div>
     </div>
@@ -84,7 +132,7 @@
                     </div>
                 </div>
                 <div class="form-group">
-                    <label for="editShopItemPrice">Preço estimado (R$)</label>
+                    <label for="editShopItemPrice">Preço unitário estimado (R$)</label>
                     <input type="number" id="editShopItemPrice" step="0.01" min="0" placeholder="0,00">
                 </div>
                 <div class="form-group">
@@ -129,11 +177,12 @@
                         <button type="button" class="shop-pay-btn active" data-method="dinheiro"><i class="fa-solid fa-money-bill"></i> Dinheiro</button>
                         <button type="button" class="shop-pay-btn" data-method="cartao"><i class="fa-solid fa-credit-card"></i> Cartão</button>
                         <button type="button" class="shop-pay-btn" data-method="pix"><i class="fa-brands fa-pix"></i> Pix</button>
-                        <button type="button" class="shop-pay-btn shop-pay-vr" data-method="vr"><i class="fa-solid fa-utensils"></i> VR/VA</button>
+                        <button type="button" class="shop-pay-btn shop-pay-vr" data-method="vr"><i class="fa-solid fa-utensils"></i> VR</button>
+                        <button type="button" class="shop-pay-btn shop-pay-va" data-method="va"><i class="fa-solid fa-basket-shopping"></i> VA</button>
                     </div>
                     <input type="hidden" id="shopPaymentMethod" value="dinheiro">
                     <p class="shop-pay-vr-hint" id="shopPayVrHint" style="display:none">
-                        <i class="fa-solid fa-circle-info"></i> Pagamento com VR/VA não será contabilizado nos gastos gerais
+                        <i class="fa-solid fa-circle-info"></i> <span id="shopPayVrHintText">Pagamento com benefício será contabilizado separado dos gastos gerais</span>
                     </p>
                 </div>
                 <div class="form-group">

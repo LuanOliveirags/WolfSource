@@ -88,6 +88,14 @@ service cloud.firestore {
       allow delete: if sameFamily(resource);
     }
 
+    // ── investments ───────────────────────────────────────────
+    match /investments/{docId} {
+      allow read:   if sameFamily(resource);
+      allow create: if incomingFamilyOk();
+      allow update: if sameFamily(resource) && incomingFamilyOk();
+      allow delete: if sameFamily(resource);
+    }
+
     // ── conversations ─────────────────────────────────────────
     // Participantes podem ler/escrever na conversa e nas mensagens.
     match /conversations/{convId} {
