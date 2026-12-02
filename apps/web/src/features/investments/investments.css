@@ -95,6 +95,37 @@
 .market-most-traded-row > strong { min-width: 55px; text-align: right; }
 .market-note { display: flex; align-items: flex-start; gap: 9px; margin-top: 13px; color: var(--text-muted); font-size: .7rem; line-height: 1.5; }
 .market-note i { margin-top: 2px; color: var(--primary-light); }
+.investment-assistant-panel {
+  padding: clamp(20px, 3vw, 28px);
+  margin: 0 0 38px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  background: var(--bg-card);
+  box-shadow: var(--shadow-xs);
+}
+.investment-assistant-heading h3 { margin-top: 4px; color: var(--text-primary); font-family: var(--font-display); font-size: 1.2rem; }
+.investment-assistant-heading h3 i { margin-right: 5px; color: var(--primary-light); }
+.investment-assistant-heading > div > p:last-child { margin-top: 7px; color: var(--text-secondary); font-size: .78rem; line-height: 1.5; }
+.investment-analysis-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 18px; }
+.investment-analysis-form .form-group { margin: 0; }
+.investment-analysis-form select, .investment-analysis-form input[type="number"] { width: 100%; }
+.investment-analysis-check { grid-column: 1 / -1; display: flex; align-items: flex-start; gap: 9px; color: var(--text-secondary); font-size: .74rem; line-height: 1.5; }
+.investment-analysis-check input { flex: 0 0 auto; margin-top: 3px; accent-color: var(--primary); }
+.investment-analysis-submit { grid-column: 1 / -1; justify-self: start; display: inline-flex; align-items: center; gap: 8px; }
+.investment-analysis-submit:disabled { opacity: .65; cursor: wait; }
+.investment-analysis-disclaimer { margin-top: 14px; color: var(--text-muted); font-size: .69rem; line-height: 1.5; }
+.investment-analysis-result { padding: 18px; margin-top: 18px; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-sunken); }
+.investment-analysis-result h4 { color: var(--text-primary); font-size: .95rem; }
+.investment-analysis-summary { margin-top: 8px; color: var(--text-secondary); font-size: .78rem; line-height: 1.55; }
+.investment-analysis-allocations { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+.investment-analysis-allocation { min-width: 0; padding: 13px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-card); }
+.investment-analysis-allocation-heading { display: flex; justify-content: space-between; gap: 10px; }
+.investment-analysis-allocation-heading strong { color: var(--text-primary); font-size: .77rem; }
+.investment-analysis-allocation-heading span { color: var(--primary-light); font-size: .75rem; font-weight: var(--fw-bold); text-align: right; white-space: nowrap; }
+.investment-analysis-allocation p { margin-top: 7px; color: var(--text-secondary); font-size: .72rem; line-height: 1.5; }
+.investment-analysis-cautions { margin-top: 14px; color: var(--text-secondary); font-size: .74rem; line-height: 1.5; }
+.investment-analysis-cautions strong { color: var(--text-primary); }
+.investment-analysis-cautions ul { display: grid; gap: 5px; padding-left: 20px; margin-top: 6px; }
 .investment-portfolio-section { padding-top: 4px; }
 .investment-section-actions { display: flex; align-items: center; gap: 9px; }
 .investment-refresh-btn { display: inline-flex; align-items: center; gap: 8px; }
@@ -175,6 +206,8 @@
 @media (max-width: 680px) {
   .investment-page-header { align-items: flex-start; }
   .investment-page-header .page-header-actions { gap: 8px; }
+  .investment-analysis-form, .investment-analysis-allocations { grid-template-columns: 1fr; }
+  .investment-analysis-submit { width: 100%; justify-content: center; }
   .market-refresh-btn { width: 42px; height: 42px; justify-content: center; padding: 0; }
   .market-refresh-btn span { display: none; }
   .market-section-heading { align-items: flex-start; }

@@ -1,6 +1,6 @@
 import { state, getFamilyId } from '../../../../../packages/core/state/store.js';
 import { calculatePortfolioSummary, normalizeInvestmentPosition } from '../../../../../packages/services/investments/investments.service.js';
-import { fetchInvestmentQuotes, fetchMarketOverview } from '../../../../../packages/services/investments/investments.api.js';
+import { fetchInvestmentAnalysis, fetchInvestmentQuotes, fetchMarketOverview } from '../../../../../packages/services/investments/investments.api.js';
 import { saveDataToStorage, saveToFirebase, deleteFromFirebase } from '../../../../../packages/services/firebase/firebase.service.js';
 import { esc, formatCurrency, generateId, showAlert } from '../../../../../packages/utils/helpers.js';
 
@@ -28,6 +28,7 @@ export function setupInvestmentListeners() {
   document.getElementById('investmentRefreshBtn')?.addEventListener('click', () => refreshInvestmentQuotes());
   document.getElementById('marketRefreshBtn')?.addEventListener('click', () => refreshMarketOverview(true));
   document.getElementById('investmentForm')?.addEventListener('submit', saveInvestmentPosition);
+  document.getElementById('investmentAnalysisForm')?.addEventListener('submit', handleInvestmentAnalysis);
   document.getElementById('investmentTicker')?.addEventListener('input', event => {
     event.target.value = event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
   });
@@ -131,6 +132,80 @@ function renderMarketUnavailable(message) {
   document.getElementById('marketGainers').innerHTML = messageHtml;
   document.getElementById('marketLosers').innerHTML = messageHtml;
   document.getElementById('marketMostTraded').innerHTML = messageHtml;
+}
+
+function getInvestmentAnalysisHoldings() {
+  const positions = state.investments || [];
+  if (!positions.length) return [];
+  const quotedPositions = positions.flatMap(position => {
+    const ticker = String(position.ticker || '').toUpperCase();
+    const quantity = Number(position.quantity);
+    const price = Number(quotesByTicker[ticker]?.price);
+    const value = quantity * price;
+    return Number.isFinite(value) && value > 0 ? [{ ticker, value }] : [];
+  });
+  if (quotedPositions.length !== positions.length) return [];
+  const portfolioValue = quotedPositions.reduce((sum, position) => sum + position.value, 0);
+  if (!portfolioValue) return [];
+
+  return quotedPositions.map(position => ({
+    ticker: position.ticker,
+    weight: Math.round(position.value / portfolioValue * 1_000_000) / 10_000
+  }));
+}
+
+async function handleInvestmentAnalysis(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  if (!form.reportValidity()) return;
+
+  const submitButton = document.getElementById('investmentAnalysisSubmit');
+  const resultElement = document.getElementById('investmentAnalysisResult');
+  submitButton.disabled = true;
+  submitButton.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Gerando simulação…';
+  resultElement.hidden = false;
+  resultElement.innerHTML = '<p class="market-loading">A IA está preparando uma simulação. Isso pode levar alguns segundos…</p>';
+
+  try {
+    const result = await fetchInvestmentAnalysis({
+      amount: document.getElementById('investmentAnalysisAmount').value,
+      horizon: document.getElementById('investmentAnalysisHorizon').value,
+      profile: document.getElementById('investmentAnalysisProfile').value,
+      reserveConfirmed: document.getElementById('investmentAnalysisReserve').checked,
+      consent: document.getElementById('investmentAnalysisConsent').checked,
+      holdings: getInvestmentAnalysisHoldings()
+    });
+    resultElement.innerHTML = renderInvestmentAnalysis(result);
+  } catch (error) {
+    resultElement.innerHTML = `<p class="market-empty" role="alert">${esc(error.message || 'Não foi possível gerar a simulação.')}</p>`;
+  } finally {
+    submitButton.disabled = false;
+    submitButton.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i> Gerar simulação';
+  }
+}
+
+function renderInvestmentAnalysis(result) {
+  const allocations = Array.isArray(result.allocations) ? result.allocations : [];
+  const cautions = Array.isArray(result.cautions) ? result.cautions : [];
+  return `
+    <h4>Uma possibilidade para refletir</h4>
+    <p class="investment-analysis-summary">${esc(result.summary || '')}</p>
+    <div class="investment-analysis-allocations">
+      ${allocations.map(allocation => `
+        <article class="investment-analysis-allocation">
+          <div class="investment-analysis-allocation-heading">
+            <strong>${esc(allocation.category)}</strong>
+            <span>${Number(allocation.percentage)}% · ${formatCurrency(Number(allocation.amount))}</span>
+          </div>
+          <p>${esc(allocation.rationale || '')}</p>
+        </article>`).join('')}
+    </div>
+    ${cautions.length ? `
+      <div class="investment-analysis-cautions">
+        <strong>Pontos de atenção</strong>
+        <ul>${cautions.map(caution => `<li>${esc(caution)}</li>`).join('')}</ul>
+      </div>` : ''}
+    <p class="investment-analysis-disclaimer">${esc(result.disclaimer || 'Simulação educacional gerada por IA; não é recomendação de investimento nem garantia de retorno.')}</p>`;
 }
 
 function renderMarketAssetList(assets, direction) {

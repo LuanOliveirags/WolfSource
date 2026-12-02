@@ -29,6 +29,25 @@ export async function fetchInvestmentQuotes(tickers) {
   return quotes;
 }
 
+export async function fetchInvestmentAnalysis(analysis) {
+  const idToken = await auth?.currentUser?.getIdToken();
+  if (!idToken) throw new Error('Sua sessão expirou. Entre novamente para usar o assistente.');
+
+  const response = await fetch(`${BACKEND_URL}/api/market/analysis`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${idToken}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify(analysis)
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(payload.error || 'Não foi possível gerar a simulação agora.');
+  }
+  return payload;
+}
+
 async function fetchPublicTickers(params) {
   const url = new URL(BRAPI_TICKERS_URL);
   Object.entries(params).forEach(([key, value]) => url.searchParams.set(key, value));

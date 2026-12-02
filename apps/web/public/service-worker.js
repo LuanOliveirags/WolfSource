@@ -33,7 +33,7 @@ try {
 }
 // ===== FIM FIREBASE MESSAGING =====
 
-const CACHE_NAME = 'wolfsource-v43';
+const CACHE_NAME = 'wolfsource-v44';
 const URLS_TO_CACHE = [
   './',
   './index.html',
