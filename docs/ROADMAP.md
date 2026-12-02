@@ -33,7 +33,7 @@
 - Suporte a múltiplas famílias (familyId)
 - Painel admin: CRUD de usuários e famílias
 - Recuperação de senha via código EmailJS (6 dígitos, 15 min)
-- Perfil com avatar (upload + redimensionamento + Firebase Storage)
+- Perfil com avatar (upload + redimensionamento + Supabase Storage privado)
 - Telefone e recado editáveis no perfil
 
 **Dashboard**
@@ -65,7 +65,7 @@
 **Chat**
 - DMs entre usuários via Firestore (conversations + messages subcollection)
 - Busca de contato por número de telefone
-- Envio de imagens via Firebase Storage
+- Envio de imagens via Supabase Storage privado
 - Emoji picker com 6 categorias + reações em mensagens
 - Edição e exclusão de mensagens
 - Arquivamento de conversas e seen/read receipts

@@ -9,6 +9,11 @@ import { db, firebaseReady, storage } from '../../../../../packages/services/fir
 import { generateId, esc } from '../../../../../packages/utils/helpers.js';
 import { initFCM, sendFCMPush } from '../../../../../packages/services/firebase/fcm.service.js';
 import { savePhoneNumber } from '../../../../../packages/services/auth/auth.service.js';
+import {
+  getSupabaseStoragePath,
+  hydratePrivateImages,
+  uploadPrivateImage
+} from '../../../../../packages/services/storage/supabase-storage.service.js';
 
 // ── Estado interno ──
 let _convListListener  = null;
@@ -162,8 +167,7 @@ function _renderConvList(convs) {
     const isReadByOther   = isSentByMe && otherSeenAtConv && last.timestamp <= otherSeenAtConv;
 
     const avatarHtml = photo
-      ? `<img src="${photo}" alt="${esc(name)}" class="conv-avatar-img"
-              onerror="this.outerHTML='<div class=\\'conv-avatar-initial\\'>${esc(initial)}</div>'">`
+      ? _photoImageMarkup(photo, name, 'conv-avatar-img', initial)
       : `<div class="conv-avatar-initial">${esc(initial)}</div>`;
 
     const tickHtml = isSentByMe
@@ -205,6 +209,7 @@ function _renderConvList(convs) {
     ));
     listEl.appendChild(item);
   });
+  hydratePrivateImages(listEl).catch(error => console.error('[Chat] Erro ao carregar fotos:', error));
 }
 
 // ================================================================
@@ -253,8 +258,7 @@ async function _doSearch() {
     const initial    = (found.fullName || '?').charAt(0).toUpperCase();
     const photo      = _resolvePhoto(found.photoURL, found.fullName || found.login);
     const avatarHtml = photo
-      ? `<img src="${photo}" alt="${esc(found.fullName)}" class="conv-avatar-img"
-              onerror="this.outerHTML='<div class=\\'conv-avatar-initial\\'>${esc(initial)}</div>'">`
+      ? _photoImageMarkup(photo, found.fullName, 'conv-avatar-img', initial)
       : `<div class="conv-avatar-initial">${esc(initial)}</div>`;
 
     resultArea.innerHTML = `
@@ -268,6 +272,7 @@ async function _doSearch() {
           <i class="fa-solid fa-message"></i> Conversar
         </button>
       </div>`;
+    hydratePrivateImages(resultArea).catch(error => console.error('[Chat] Erro ao carregar foto:', error));
 
     document.getElementById('btnStartChat')?.addEventListener('click', async () => {
       const convId = await _getOrCreate(found);
@@ -322,10 +327,21 @@ function _openConversation(convId, otherUser) {
   const initialEl = document.getElementById('chatHdrAvatarFallback');
   const hdrPhoto  = _resolvePhoto(otherUser.photoURL, otherUser.name || otherUser.login);
   if (hdrPhoto && avatarEl) {
-    avatarEl.src = hdrPhoto;
-    avatarEl.style.display = '';
-    if (initialEl) initialEl.style.display = 'none';
+    const privatePath = getSupabaseStoragePath(hdrPhoto);
+    if (privatePath) {
+      avatarEl.dataset.privateStoragePath = privatePath;
+      avatarEl.removeAttribute('src');
+      avatarEl.style.display = 'none';
+      if (initialEl) initialEl.style.display = 'flex';
+      hydratePrivateImages(avatarEl).catch(error => console.error('[Chat] Erro ao carregar foto:', error));
+    } else {
+      delete avatarEl.dataset.privateStoragePath;
+      avatarEl.src = hdrPhoto;
+      avatarEl.style.display = '';
+      if (initialEl) initialEl.style.display = 'none';
+    }
   } else {
+    if (avatarEl) delete avatarEl.dataset.privateStoragePath;
     if (avatarEl) avatarEl.style.display = 'none';
     if (initialEl) {
       initialEl.textContent = (otherUser.name || '?').charAt(0).toUpperCase();
@@ -959,8 +975,7 @@ function _renderMessages(messages) {
 
     // Avatar — mostra apenas na última mensagem da sequência
     const avatarEl = photo
-      ? `<img src="${photo}" alt="${esc(msg.senderName)}" class="chat-avatar-bubble"
-              onerror="this.outerHTML='<div class=\\'chat-avatar-bubble chat-initial\\'>${esc(initial)}</div>'">`
+      ? _photoImageMarkup(photo, msg.senderName, 'chat-avatar-bubble', initial, 'chat-initial')
       : `<div class="chat-avatar-bubble chat-initial">${esc(initial)}</div>`;
     const avatarHtml = isLast ? avatarEl : `<div class="chat-avatar-bubble chat-avatar-ghost"></div>`;
 
@@ -979,9 +994,11 @@ function _renderMessages(messages) {
     }
 
     // Conteúdo da bolha
-    const bubbleContent = msg.type === 'image' && msg.imageUrl
-      ? `<a href="${esc(msg.imageUrl)}" target="_blank" rel="noopener noreferrer" class="chat-img-link">
-           <img src="${esc(msg.imageUrl)}" class="chat-bubble-img" alt="Imagem" loading="lazy">
+    const privateImagePath = getSupabaseStoragePath(msg.imageStoragePath);
+    const imageUrl = privateImagePath ? '' : msg.imageUrl;
+    const bubbleContent = msg.type === 'image' && (privateImagePath || imageUrl)
+      ? `<a href="${privateImagePath ? 'assets/images/lopes-logo-opt.png' : esc(imageUrl)}" ${privateImagePath ? `data-private-storage-path="${esc(privateImagePath)}"` : ''} target="_blank" rel="noopener noreferrer" class="chat-img-link">
+           <img src="${privateImagePath ? 'assets/images/lopes-logo-opt.png' : esc(imageUrl)}" ${privateImagePath ? `data-private-storage-path="${esc(privateImagePath)}"` : ''} class="chat-bubble-img" alt="Imagem" loading="lazy">
          </a>`
       : msg.type === 'audio' && msg.audioUrl
       ? `<div class="chat-audio-player" data-audio-url="${esc(msg.audioUrl)}">
@@ -1031,6 +1048,7 @@ function _renderMessages(messages) {
 
   if (_activeAudio) { _activeAudio.pause(); _activeAudio = null; }
   listEl.innerHTML = html;
+  hydratePrivateImages(listEl).catch(error => console.error('[Chat] Erro ao carregar imagens:', error));
   _bindMsgLongPress(listEl);
   _bindReactionBadges(listEl);
   _bindReactTriggers(listEl);
@@ -1059,6 +1077,15 @@ function _resolvePhoto(photoURL, nameOrLogin) {
   if (n.includes('bianca')) return 'assets/images/bianca.jpeg';
   if (n.includes('luan'))   return 'assets/images/luan.jpg';
   return '';
+}
+
+function _photoImageMarkup(photoURL, name, className, initial, extraClass = '') {
+  const privatePath = getSupabaseStoragePath(photoURL);
+  const src = privatePath ? 'assets/images/lopes-logo-opt.png' : esc(photoURL);
+  const fallbackClass = extraClass ? ` ${extraClass}` : '';
+  return `<img src="${src}" ${privatePath ? `data-private-storage-path="${esc(privatePath)}"` : ''}
+    alt="${esc(name)}" class="${esc(className)}"
+    onerror="this.outerHTML='<div class=\\'${esc(className)}${fallbackClass} chat-initial\\'>${esc(initial)}</div>'">`;
 }
 
 function _formatText(text) {
@@ -1185,9 +1212,21 @@ function _openProfile() {
   const avatarEl = document.getElementById('profileAvatar');
   const fallback = document.getElementById('profileAvatarFallback');
   if (avatarEl && photo) {
-    avatarEl.src = photo; avatarEl.style.display = '';
-    if (fallback) fallback.style.display = 'none';
+    const privatePath = getSupabaseStoragePath(photo);
+    if (privatePath) {
+      avatarEl.dataset.privateStoragePath = privatePath;
+      avatarEl.removeAttribute('src');
+      avatarEl.style.display = 'none';
+      if (fallback) fallback.style.display = 'flex';
+      hydratePrivateImages(avatarEl).catch(error => console.error('[Chat] Erro ao carregar foto:', error));
+    } else {
+      delete avatarEl.dataset.privateStoragePath;
+      avatarEl.src = photo;
+      avatarEl.style.display = '';
+      if (fallback) fallback.style.display = 'none';
+    }
   } else {
+    if (avatarEl) delete avatarEl.dataset.privateStoragePath;
     if (avatarEl) avatarEl.style.display = 'none';
     if (fallback) fallback.style.display = 'flex';
   }
@@ -1317,22 +1356,31 @@ async function _handleImageUpload(e) {
     import('./utils.js').then(({ showAlert }) => showAlert('Imagem muito grande. Limite: 10 MB.', 'error'));
     return;
   }
-  if (!storage) {
-    import('./utils.js').then(({ showAlert }) => showAlert('Firebase Storage não disponível.', 'error'));
+  if (!_currentConvId || !state.currentUser) return;
+  const extensionByType = {
+    'image/jpeg': 'jpg',
+    'image/png': 'png',
+    'image/webp': 'webp',
+    'image/gif': 'gif'
+  };
+  const extension = extensionByType[file.type];
+  if (!extension) {
+    import('./utils.js').then(({ showAlert }) => showAlert('Use uma imagem JPG, PNG, WebP ou GIF.', 'error'));
     return;
   }
-  if (!_currentConvId || !state.currentUser) return;
 
   const btn = document.getElementById('chatImageBtn');
   if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>'; }
 
   try {
     const msgId = generateId();
-    const ext   = file.name.split('.').pop() || 'jpg';
-    const path  = `chat-images/${_currentConvId}/${msgId}.${ext}`;
-    const ref   = storage.ref(path);
-    await ref.put(file);
-    const url = await ref.getDownloadURL();
+    const imageStoragePath = await uploadPrivateImage(file, {
+      kind: 'chat-image',
+      conversationId: _currentConvId,
+      imageId: msgId,
+      extension,
+      contentType: file.type
+    });
 
     const now = new Date().toISOString();
     const me  = state.currentUser;
@@ -1342,7 +1390,7 @@ async function _handleImageUpload(e) {
       senderName:  me.fullName || me.login,
       senderPhoto: _resolvePhoto(me.photoURL, me.fullName || me.login),
       text:        '',
-      imageUrl:    url,
+      imageStoragePath,
       type:        'image',
       timestamp:   now
     };
@@ -1636,8 +1684,7 @@ async function _loadArchivedView() {
       const photo      = _resolvePhoto(info.photoURL, name);
       const initial    = name.charAt(0).toUpperCase();
       const avatarHtml = photo
-        ? `<img src="${photo}" alt="${esc(name)}" class="conv-avatar-img"
-                onerror="this.outerHTML='<div class=\\'conv-avatar-initial\\'>${esc(initial)}</div>'">`
+        ? _photoImageMarkup(photo, name, 'conv-avatar-img', initial)
         : `<div class="conv-avatar-initial">${esc(initial)}</div>`;
 
       const item = document.createElement('div');
@@ -1666,6 +1713,7 @@ async function _loadArchivedView() {
       item.addEventListener('click', () => _openConversation(conv.id, { id: otherId, name, photoURL: photo }));
       listEl.appendChild(item);
     });
+    hydratePrivateImages(listEl).catch(error => console.error('[Chat] Erro ao carregar fotos:', error));
   } catch (err) {
     console.error('[Chat] Erro ao carregar arquivadas:', err);
     document.getElementById('archLoadingEl')?.remove();

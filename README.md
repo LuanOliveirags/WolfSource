@@ -42,7 +42,7 @@ Acesse `http://localhost:3000` e instale como PWA pelo ícone na barra de endere
 ### Configurar Firebase
 
 1. Crie um projeto no [Firebase Console](https://console.firebase.google.com)
-2. Habilite **Cloud Firestore**, **Firebase Storage** e **Firebase Authentication**
+2. Habilite **Cloud Firestore**, **Firebase Storage** (áudios do chat) e **Firebase Authentication**
 3. Adicione o domínio de produção em Authentication → Settings → Authorized domains
 4. Atualize as credenciais em `packages/services/firebase/firebase.config.js`:
 
@@ -173,7 +173,7 @@ Toda feature segue separação estrita:
 | Chart.js 4 | Gráficos do dashboard |
 | Firebase SDK 10 (compat) | Firestore, Storage, Auth, FCM |
 | Capacitor 6 | Empacotamento Android |
-| Service Worker v23 | Cache-first offline PWA |
+| Service Worker v45 | Cache-first offline PWA |
 
 ### Backend
 | Tecnologia | Uso |
@@ -185,7 +185,8 @@ Toda feature segue separação estrita:
 
 ### Banco de Dados
 - **Cloud Firestore** — dados em tempo real (transações, dívidas, salários, chat, usuários, famílias)
-- **Firebase Storage** — fotos de perfil
+- **Supabase Storage privado** — imagens do chat e fotos de perfil
+- **Firebase Storage** — áudios do chat
 - **localStorage** — cache offline por família (`familyId`)
 
 ## Segurança
@@ -244,6 +245,8 @@ continua no plano gratuito (Spark).
 POST /api/auth/token   userId + familyId → custom token do Firebase Auth (claims familyId e role)
 POST /api/fcm/send     push do chat (exige Authorization: Bearer <ID token do Firebase>)
 GET  /api/market/quote?symbols=PETR4,MXRF11  cotações B3 via brapi (exige sessão Firebase)
+POST /api/storage/upload-url  URL temporária de upload Supabase (exige sessão Firebase)
+POST /api/storage/read-urls   URLs temporárias de leitura (exige sessão e acesso à imagem)
 POST /api/market/analysis  simulação educacional via Gemini (exige sessão Firebase e consentimento na interface)
 GET  /api/health
 ```
@@ -266,6 +269,9 @@ Uma única vez:
    cd workers/api
    npx wrangler login                               # abre o navegador para autorizar
    npx wrangler secret put FIREBASE_SERVICE_ACCOUNT # cole o conteúdo do JSON inteiro
+   npx wrangler secret put SUPABASE_URL             # URL HTTPS do projeto Supabase
+   npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY # chave secreta; somente no Worker
+   npx wrangler secret put SUPABASE_PUBLISHABLE_KEY  # chave publishable/anon do projeto
    npx wrangler secret put BRAPI_API_KEY            # opcional: token da brapi.dev para ampliar cobertura
    npx wrangler secret put GEMINI_API_KEY           # necessário para o assistente de alocação
    npx wrangler deploy                              # mostra a URL *.workers.dev
@@ -274,6 +280,18 @@ Uma única vez:
 
 Teste rápido: `<URL do Worker>/api/health` deve responder `{"status":"healthy"}`.
 A cada mudança em `workers/api/`, rode de novo `npx wrangler deploy`.
+
+### Imagens no Supabase Storage
+
+Crie um projeto Supabase e um bucket privado chamado `wolfsource-images`. Restrinja os tipos
+permitidos a `image/jpeg`, `image/png`, `image/webp` e `image/gif`, com limite de 10 MB por
+arquivo. Cadastre a URL do projeto, a chave `service_role` e a chave publicável como segredos no
+Cloudflare Worker conforme os comandos acima; a chave `service_role` nunca deve ir para o
+frontend. O Worker valida a sessão Firebase e o acesso à conversa/família, e emite URLs
+temporárias de upload e leitura. Firestore continua no Firebase e guarda os caminhos/metadados;
+áudios e demais dados do app também permanecem no Firebase. Novos uploads de imagens do chat e
+avatares usam Supabase. Imagens existentes no Firebase não são copiadas nem removidas
+automaticamente.
 
 O assistente usa o modelo `gemini-3.8-flash` por padrão; defina a variável `GEMINI_MODEL` no Worker para selecionar outro modelo compatível. A chave da Gemini API deve permanecer como segredo do Worker. Antes de cada consulta, a interface pede consentimento para enviar ao Google Gemini o valor do aporte, horizonte, perfil e apenas tickers/proporções da carteira cotada; dados de identidade, família e transações não são enviados. A saída é uma simulação educacional por classes amplas, não recomenda ativos específicos, não garante retornos e pode conter erros. Consulte os termos e limites de uso do provedor antes de habilitar a chave.
 
@@ -322,7 +340,7 @@ firebase deploy --only firestore:rules
 | Offline-first (cache-first SW) | Sim |
 | Notificações push background | Sim — FCM Service Worker |
 | Ícones maskable | Sim — 48px → 512px |
-| Service Worker | v44 |
+| Service Worker | v45 |
 
 ## Roadmap
 
