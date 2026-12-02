@@ -9,6 +9,7 @@
 // ============================================================
 
 import { getAccessToken, createCustomToken, verifyIdToken } from './google.js';
+import { buildInvestmentAnalysisResult, normalizeInvestmentAnalysisInput } from './investment-analysis.js';
 
 const quoteCache = new Map();
 const QUOTE_CACHE_TTL_MS = 60_000;
@@ -225,11 +226,119 @@ async function marketQuote(request, env) {
   return [200, payload];
 }
 
+async function investmentAnalysis(request, env) {
+  const [, error] = await requireUser(request, env);
+  if (error) return error;
+  if (!env.GEMINI_API_KEY) {
+    return [503, { error: 'Assistente de investimentos indisponível. Configure a chave da IA no Worker.' }];
+  }
+
+  let input;
+  try {
+    input = normalizeInvestmentAnalysisInput(await readJson(request));
+  } catch (validationError) {
+    return [400, { error: validationError.message }];
+  }
+
+  const model = env.GEMINI_MODEL || 'gemini-3.8-flash';
+  if (!/^[A-Za-z0-9._-]{1,80}$/.test(model)) {
+    return [503, { error: 'O modelo do assistente não está configurado corretamente.' }];
+  }
+  const responseSchema = {
+    type: 'OBJECT',
+    properties: {
+      summary: { type: 'STRING' },
+      allocations: {
+        type: 'ARRAY',
+        items: {
+          type: 'OBJECT',
+          properties: {
+            category: {
+              type: 'STRING',
+              enum: ['Renda fixa', 'ETFs amplos', 'Renda variável diversificada', 'Liquidez']
+            },
+            percentage: { type: 'INTEGER' },
+            rationale: { type: 'STRING' }
+          },
+          required: ['category', 'percentage', 'rationale']
+        }
+      },
+      cautions: { type: 'ARRAY', items: { type: 'STRING' } }
+    },
+    required: ['summary', 'allocations', 'cautions']
+  };
+  const prompt = [
+    'Produza uma simulação educacional em português do Brasil, não uma recomendação de investimento.',
+    'Não indique tickers, ativos específicos, compras, vendas ou retornos esperados.',
+    'Use apenas as categorias permitidas no schema. As porcentagens devem ser inteiras, positivas e somar exatamente 100.',
+    'Considere perfil, prazo e composição da carteira apenas para explicar diversificação e riscos; não presuma dados ausentes.',
+    'Não afirme que analisou preços em tempo real. Seja conciso, equilibrado e evite promessas.',
+    `Dados informados: ${JSON.stringify({
+      aporteEmReais: input.amount,
+      horizonte: { short: 'até 2 anos', medium: 'de 3 a 5 anos', long: 'mais de 5 anos' }[input.horizon],
+      perfil: { conservative: 'conservador', balanced: 'moderado', growth: 'arrojado' }[input.profile],
+      carteiraPorTickerEPesoPercentual: input.holdings
+    })}`
+  ].join('\n');
+
+  let response;
+  try {
+    response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': env.GEMINI_API_KEY
+        },
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{
+              text: 'Você é um assistente educacional de finanças pessoais. Não substitua um profissional habilitado. Nunca recomende títulos, tickers ou operações específicas.'
+            }]
+          },
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: {
+            temperature: 0.2,
+            maxOutputTokens: 900,
+            responseMimeType: 'application/json',
+            responseSchema
+          }
+        })
+      }
+    );
+  } catch {
+    return [502, { error: 'Não foi possível conectar ao assistente agora. Tente novamente mais tarde.' }];
+  }
+
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    console.log('[AI] Gemini respondeu', response.status);
+    return response.status === 429
+      ? [429, { error: 'Limite de consultas do assistente atingido. Aguarde e tente novamente.' }]
+      : [502, { error: 'O assistente não conseguiu gerar a simulação agora.' }];
+  }
+
+  const text = payload.candidates?.[0]?.content?.parts
+    ?.map(part => part.text || '')
+    .join('')
+    .trim();
+  if (!text) return [502, { error: 'O assistente retornou uma resposta vazia. Tente novamente.' }];
+
+  try {
+    return [200, buildInvestmentAnalysisResult(text, input.amount)];
+  } catch (responseError) {
+    console.log('[AI] resposta inválida:', responseError.message);
+    return [502, { error: 'Não foi possível validar a simulação gerada. Tente novamente.' }];
+  }
+}
+
 const ROUTES = {
   'POST /auth/token': authToken,
   'POST /auth/google': authGoogle,
   'POST /fcm/send': fcmSend,
   'GET /market/quote': marketQuote,
+  'POST /market/analysis': investmentAnalysis,
   'GET /health': async () => [200, { status: 'healthy' }]
 };
 

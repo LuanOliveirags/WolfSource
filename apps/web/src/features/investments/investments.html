@@ -92,6 +92,51 @@
         </div>
     </section>
 
+    <section class="investment-assistant-panel" aria-labelledby="investmentAssistantTitle">
+        <div class="investment-assistant-heading">
+            <div>
+                <p class="page-eyebrow">Simulação educacional</p>
+                <h3 id="investmentAssistantTitle"><i class="fa-solid fa-wand-magic-sparkles"></i> Assistente de alocação</h3>
+                <p>Explore uma divisão hipotética do aporte por classes amplas, considerando seu prazo e perfil.</p>
+            </div>
+        </div>
+        <form id="investmentAnalysisForm" class="investment-analysis-form">
+            <div class="form-group">
+                <label for="investmentAnalysisAmount">Valor disponível para investir (R$)</label>
+                <input id="investmentAnalysisAmount" name="amount" type="number" min="0.01" max="10000000" step="0.01" placeholder="Ex.: 1000,00" required>
+            </div>
+            <div class="form-group">
+                <label for="investmentAnalysisHorizon">Quando pretende usar esse valor?</label>
+                <select id="investmentAnalysisHorizon" name="horizon" required>
+                    <option value="short">Em até 2 anos</option>
+                    <option value="medium">Entre 3 e 5 anos</option>
+                    <option value="long">Em mais de 5 anos</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="investmentAnalysisProfile">Como você se identifica com riscos?</label>
+                <select id="investmentAnalysisProfile" name="profile" required>
+                    <option value="conservative">Conservador — priorizo estabilidade</option>
+                    <option value="balanced">Moderado — aceito oscilações limitadas</option>
+                    <option value="growth">Arrojado — aceito oscilações maiores</option>
+                </select>
+            </div>
+            <label class="investment-analysis-check">
+                <input id="investmentAnalysisReserve" type="checkbox" required>
+                <span>Confirme que esse valor não compromete sua reserva de emergência nem o pagamento de dívidas essenciais.</span>
+            </label>
+            <label class="investment-analysis-check">
+                <input id="investmentAnalysisConsent" type="checkbox" required>
+                <span>Concordo em enviar ao Google Gemini o valor, prazo, perfil e a composição resumida da minha carteira (tickers e proporções), quando houver, para gerar esta simulação. Nome, login, família e transações não são enviados.</span>
+            </label>
+            <button type="submit" class="btn-primary investment-analysis-submit" id="investmentAnalysisSubmit">
+                <i class="fa-solid fa-wand-magic-sparkles"></i> Gerar simulação
+            </button>
+        </form>
+        <div class="investment-analysis-result" id="investmentAnalysisResult" aria-live="polite" hidden></div>
+        <p class="investment-analysis-disclaimer">A resposta é gerada por IA, pode conter erros e não é recomendação de investimento nem garantia de retorno. Não sugere ativos ou tickers específicos.</p>
+    </section>
+
     <section class="investment-portfolio-section" aria-label="Minha carteira de investimentos">
         <div class="investment-section-heading">
             <div>

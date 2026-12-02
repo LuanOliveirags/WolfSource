@@ -13,7 +13,7 @@ Aplicação web e Android para gestão financeira familiar. Desenvolvida como PW
 - **Importação de Extratos**: OFX, CSV, Excel, PDF e fotos lidos no próprio aparelho, sem custo e sem enviar dados — com revisão editável, categoria sugerida, duplicados e transferências entre contas próprias desmarcados antes de gravar
 - **Gestão de Dívidas**: Controle de vencimentos, status automático e alertas
 - **Gestão de Salários**: Acompanhamento de rendas por membro da família
-- **Bolsa e investimentos**: Painel B3 com termômetro do Ibovespa (ETF BOVA11), altas, baixas e ações mais negociadas; carteira pessoal com cotações e resultado estimado
+- **Bolsa e investimentos**: Painel B3 com termômetro do Ibovespa (ETF BOVA11), altas, baixas e ações mais negociadas; carteira pessoal com cotações, resultado estimado e simulação educacional de alocação por IA
 - **Lista de Compras**: Colaborativa e sincronizada em tempo real
 - **Tarefas Domésticas**: Sistema compartilhado com responsáveis
 - **Chat em Tempo Real**: Mensagens com notificações push via FCM
@@ -244,6 +244,7 @@ continua no plano gratuito (Spark).
 POST /api/auth/token   userId + familyId → custom token do Firebase Auth (claims familyId e role)
 POST /api/fcm/send     push do chat (exige Authorization: Bearer <ID token do Firebase>)
 GET  /api/market/quote?symbols=PETR4,MXRF11  cotações B3 via brapi (exige sessão Firebase)
+POST /api/market/analysis  simulação educacional via Gemini (exige sessão Firebase e consentimento na interface)
 GET  /api/health
 ```
 
@@ -266,12 +267,15 @@ Uma única vez:
    npx wrangler login                               # abre o navegador para autorizar
    npx wrangler secret put FIREBASE_SERVICE_ACCOUNT # cole o conteúdo do JSON inteiro
    npx wrangler secret put BRAPI_API_KEY            # opcional: token da brapi.dev para ampliar cobertura
+   npx wrangler secret put GEMINI_API_KEY           # necessário para o assistente de alocação
    npx wrangler deploy                              # mostra a URL *.workers.dev
    ```
 4. Coloque essa URL em `BACKEND_URL` e publique o site. O token da brapi fica no Worker e nunca deve ser colocado no código frontend.
 
 Teste rápido: `<URL do Worker>/api/health` deve responder `{"status":"healthy"}`.
 A cada mudança em `workers/api/`, rode de novo `npx wrangler deploy`.
+
+O assistente usa o modelo `gemini-3.8-flash` por padrão; defina a variável `GEMINI_MODEL` no Worker para selecionar outro modelo compatível. A chave da Gemini API deve permanecer como segredo do Worker. Antes de cada consulta, a interface pede consentimento para enviar ao Google Gemini o valor do aporte, horizonte, perfil e apenas tickers/proporções da carteira cotada; dados de identidade, família e transações não são enviados. A saída é uma simulação educacional por classes amplas, não recomenda ativos específicos, não garante retornos e pode conter erros. Consulte os termos e limites de uso do provedor antes de habilitar a chave.
 
 > A pasta `backend/` (Flask no Railway) está **desativada** e não é usada pelo app.
 
@@ -318,7 +322,7 @@ firebase deploy --only firestore:rules
 | Offline-first (cache-first SW) | Sim |
 | Notificações push background | Sim — FCM Service Worker |
 | Ícones maskable | Sim — 48px → 512px |
-| Service Worker | v23 |
+| Service Worker | v44 |
 
 ## Roadmap
 
