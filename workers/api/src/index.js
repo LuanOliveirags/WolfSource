@@ -4,15 +4,20 @@
 //   POST /api/auth/google  ID token do login Google -> custom token do usuário com aquele e-mail
 //   POST /api/fcm/send     push do chat (exige ID token do Firebase)
 //   GET  /api/market/quote cotações B3 (exige ID token do Firebase)
+//   POST /api/storage/*   uploads/leitura privada de imagens (Firebase Auth + Supabase Storage)
 //   GET  /api/health
-// Segredos: FIREBASE_SERVICE_ACCOUNT (obrigatório) e BRAPI_API_KEY (opcional).
+// Segredos: FIREBASE_SERVICE_ACCOUNT, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
+// SUPABASE_PUBLISHABLE_KEY e BRAPI_API_KEY (opcional).
 // ============================================================
 
 import { getAccessToken, createCustomToken, verifyIdToken } from './google.js';
 import { buildInvestmentAnalysisResult, normalizeInvestmentAnalysisInput } from './investment-analysis.js';
+import { normalizeImageUploadRequest, normalizePrivateImagePath } from './storage.js';
 
 const quoteCache = new Map();
 const QUOTE_CACHE_TTL_MS = 60_000;
+const storagePermissionCache = new Map();
+const STORAGE_PERMISSION_CACHE_TTL_MS = 30_000;
 
 // Site, canais de preview, APK (Capacitor) e desenvolvimento local
 const ALLOWED_ORIGIN = /^(https:\/\/financeiro-lopes(--[\w-]+)?\.(web\.app|firebaseapp\.com)|https?:\/\/localhost(:\d+)?|http:\/\/127\.0\.0\.1(:\d+)?|capacitor:\/\/localhost)$/;
@@ -226,6 +231,190 @@ async function marketQuote(request, env) {
   return [200, payload];
 }
 
+function getSupabaseStorageConfig(env) {
+  const url = String(env.SUPABASE_URL || '').replace(/\/+$/, '');
+  if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url) ||
+      !env.SUPABASE_SERVICE_ROLE_KEY || !env.SUPABASE_PUBLISHABLE_KEY) {
+    return null;
+  }
+  return {
+    url,
+    serviceKey: env.SUPABASE_SERVICE_ROLE_KEY,
+    publishableKey: env.SUPABASE_PUBLISHABLE_KEY,
+    bucket: env.SUPABASE_IMAGES_BUCKET || 'wolfsource-images'
+  };
+}
+
+function encodeStoragePath(path) {
+  return path.split('/').map(part => encodeURIComponent(part)).join('/');
+}
+
+async function getFirestoreDocument(env, collection, documentId) {
+  const accessToken = await getAccessToken(env);
+  const url = `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/${collection}/${encodeURIComponent(documentId)}`;
+  const response = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`Firestore document lookup failed: ${response.status}`);
+  return response.json();
+}
+
+async function getConversationParticipantIds(env, conversationId) {
+  const cacheKey = conversationId;
+  const cached = storagePermissionCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return cached.participantIds;
+
+  const document = await getFirestoreDocument(env, 'conversations', conversationId);
+  const participantIds = document?.fields?.participantIds?.arrayValue?.values || [];
+  const ids = participantIds.map(value => value.stringValue).filter(Boolean);
+  storagePermissionCache.set(cacheKey, {
+    participantIds: ids,
+    expiresAt: Date.now() + STORAGE_PERMISSION_CACHE_TTL_MS
+  });
+  return ids;
+}
+
+async function requireConversationParticipant(env, conversationId, uid) {
+  return (await getConversationParticipantIds(env, conversationId)).includes(uid);
+}
+
+async function requireAvatarAccess(env, ownerId, familyId, requesterId) {
+  if (ownerId === undefined || !ownerId) return false;
+  const document = await getFirestoreDocument(env, 'users', ownerId);
+  if (document?.fields?.familyId?.stringValue === familyId) return true;
+  const conversationId = [ownerId, requesterId].sort().join('__');
+  const participants = await getConversationParticipantIds(env, conversationId);
+  return participants.includes(ownerId) && participants.includes(requesterId);
+}
+
+async function canAccessPrivateImage(env, claims, imagePath) {
+  const image = normalizePrivateImagePath(imagePath);
+  if (image.kind === 'avatar') {
+    return await requireAvatarAccess(env, image.ownerId, claims.familyId, claims.uid);
+  }
+  const participants = await getConversationParticipantIds(env, image.conversationId);
+  return participants.includes(claims.uid) && participants.includes(image.ownerId);
+}
+
+async function signSupabaseUpload(env, config, image) {
+  const endpoint = `${config.url}/storage/v1/object/upload/sign/${encodeURIComponent(config.bucket)}/${encodeStoragePath(image.path)}`;
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${config.serviceKey}`,
+      apikey: config.serviceKey,
+      'Content-Type': 'application/json',
+      ...(image.upsert ? { 'x-upsert': 'true' } : {})
+    },
+    body: JSON.stringify({})
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    console.log('[Storage] Supabase signed upload failed:', response.status);
+    throw new Error('Não foi possível preparar o upload da imagem.');
+  }
+  const signedPath = payload.url || payload.signedURL || payload.signedUrl;
+  const parsedSignedUrl = signedPath && /^https:\/\//i.test(signedPath) ? new URL(signedPath) : null;
+  const resolvedPath = parsedSignedUrl
+    ? parsedSignedUrl.pathname + parsedSignedUrl.search
+    : String(signedPath || '');
+  const token = payload.token || (resolvedPath ? new URL(resolvedPath, `${config.url}/storage/v1`).searchParams.get('token') : null);
+  if (!token) throw new Error('Supabase não retornou um token de upload válido.');
+
+  let uploadUrl;
+  if (signedPath && /^https:\/\//i.test(signedPath)) {
+    const url = new URL(signedPath);
+    url.searchParams.set('token', token);
+    uploadUrl = url.toString();
+  } else {
+    const path = String(signedPath || `/object/upload/sign/${encodeURIComponent(config.bucket)}/${encodeStoragePath(image.path)}`).split('?')[0];
+    const storagePath = path.startsWith('/storage/v1/')
+      ? path.slice('/storage/v1'.length)
+      : path.startsWith('/')
+        ? path
+        : `/${path}`;
+    uploadUrl = `${config.url}/storage/v1${storagePath}?token=${encodeURIComponent(token)}`;
+  }
+
+  return { uploadUrl, publishableKey: config.publishableKey };
+}
+
+async function signSupabaseRead(env, config, imagePath) {
+  const endpoint = `${config.url}/storage/v1/object/sign/${encodeURIComponent(config.bucket)}/${encodeStoragePath(imagePath)}`;
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${config.serviceKey}`,
+      apikey: config.serviceKey,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ expiresIn: 3600 })
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || !payload.signedURL) {
+    console.log('[Storage] Supabase signed read failed:', response.status);
+    throw new Error('Não foi possível gerar um link temporário para a imagem.');
+  }
+  if (/^https:\/\//i.test(payload.signedURL)) return payload.signedURL;
+  const signedPath = String(payload.signedURL);
+  const storagePath = signedPath.startsWith('/storage/v1/')
+    ? signedPath
+    : `/storage/v1${signedPath.startsWith('/') ? signedPath : `/${signedPath}`}`;
+  return `${config.url}${storagePath}`;
+}
+
+async function storageUploadUrl(request, env) {
+  const [claims, error] = await requireUser(request, env);
+  if (error) return error;
+  const config = getSupabaseStorageConfig(env);
+  if (!config) return [503, { error: 'Armazenamento de imagens indisponível. Configure o Supabase no Worker.' }];
+
+  let image;
+  try {
+    image = normalizeImageUploadRequest(await readJson(request), claims.uid);
+  } catch (validationError) {
+    return [400, { error: validationError.message }];
+  }
+  if (image.path.startsWith('chat-images/') &&
+      !(await requireConversationParticipant(env, image.path.split('/')[1], claims.uid))) {
+    return [403, { error: 'Você não participa desta conversa.' }];
+  }
+
+  const signed = await signSupabaseUpload(env, config, image);
+  return [200, { ...signed, path: image.path, contentType: image.contentType, upsert: image.upsert }];
+}
+
+async function storageReadUrls(request, env) {
+  const [claims, error] = await requireUser(request, env);
+  if (error) return error;
+  const config = getSupabaseStorageConfig(env);
+  if (!config) return [503, { error: 'Armazenamento de imagens indisponível. Configure o Supabase no Worker.' }];
+
+  const body = await readJson(request);
+  const paths = body?.objectPaths;
+  if (!Array.isArray(paths) || paths.length < 1 || paths.length > 50 ||
+      paths.some(path => typeof path !== 'string')) {
+    return [400, { error: 'Informe de 1 a 50 imagens válidas.' }];
+  }
+  const uniquePaths = [...new Set(paths)];
+  try {
+    for (const path of uniquePaths) {
+      if (!(await canAccessPrivateImage(env, claims, path))) {
+        return [403, { error: 'Você não tem acesso a uma ou mais imagens solicitadas.' }];
+      }
+    }
+    const entries = await Promise.all(uniquePaths.map(async path => [
+      path,
+      await signSupabaseRead(env, config, path)
+    ]));
+    return [200, { urls: Object.fromEntries(entries) }];
+  } catch (storageError) {
+    if (storageError.message === 'Caminho de imagem inválido.') {
+      return [400, { error: storageError.message }];
+    }
+    throw storageError;
+  }
+}
+
 async function investmentAnalysis(request, env) {
   const [, error] = await requireUser(request, env);
   if (error) return error;
@@ -338,6 +527,8 @@ const ROUTES = {
   'POST /auth/google': authGoogle,
   'POST /fcm/send': fcmSend,
   'GET /market/quote': marketQuote,
+  'POST /storage/upload-url': storageUploadUrl,
+  'POST /storage/read-urls': storageReadUrls,
   'POST /market/analysis': investmentAnalysis,
   'GET /health': async () => [200, { status: 'healthy' }]
 };

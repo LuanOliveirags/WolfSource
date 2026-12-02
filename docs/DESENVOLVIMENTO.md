@@ -22,6 +22,10 @@ O código do Worker fica em `workers/api/`.
 
 O diretório `backend/` contém a API Flask legada e não é usado pelo frontend atual. Não é
 necessário iniciar o Flask nem criar `backend/.env` para rodar a aplicação web.
+Imagens novas do chat e fotos de perfil são armazenadas no bucket privado do Supabase Storage
+por URLs temporárias emitidas pelo Worker; Firestore segue como banco de dados. Áudios do chat
+continuam no Firebase Storage. Para testar upload real, o Worker precisa das variáveis secretas
+`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` e `SUPABASE_PUBLISHABLE_KEY`, além do bucket criado.
 Para habilitar cotações individuais de tickers que exigem autenticação na brapi, cadastre
 `BRAPI_API_KEY` como segredo no Worker (`npx wrangler secret put BRAPI_API_KEY`, em `workers/api/`).
 O token não deve ser colocado no código frontend. O painel usa BOVA11 como proxy do Ibovespa,

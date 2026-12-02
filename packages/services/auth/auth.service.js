@@ -6,7 +6,8 @@
 import { EMAILJS_CONFIG, BACKEND_URL } from '../firebase/firebase.config.js';
 import { state, isSuperAdmin, isAdmin, getFamilyId } from '../../core/state/store.js';
 import { esc, showAlert, generateId } from '../../utils/helpers.js';
-import { db, auth, firebaseReady, storage as fbStorage, saveDataToStorage, loadDataFromStorage, cleanupFirebaseListeners, allowRefresh, notifyRefresh } from '../firebase/firebase.service.js';
+import { db, auth, firebaseReady, saveDataToStorage, loadDataFromStorage, cleanupFirebaseListeners, allowRefresh, notifyRefresh } from '../firebase/firebase.service.js';
+import { getSupabaseStoragePath, hydratePrivateImages, uploadPrivateImage } from '../storage/supabase-storage.service.js';
 
 // ===== FLAG PARA EVITAR MÚLTIPLAS EXECUÇÕES =====
 let _checkingLogin = false;
@@ -607,14 +608,32 @@ export function applyAvatar(photoURL) {
   const myProfImg         = document.getElementById('myProfileAvatar');
   const myProfFallback    = document.getElementById('myProfileAvatarFallback');
   if (photoURL) {
-    if (headerImg)        { headerImg.src   = photoURL; headerImg.style.display   = 'block'; }
-    if (settingsImg)      { settingsImg.src = photoURL; settingsImg.style.display = 'block'; }
-    if (settingsFallback)   settingsFallback.style.display  = 'none';
-    if (chatMyImg)        { chatMyImg.src   = photoURL; chatMyImg.style.display   = 'block'; if (chatMyFallback) chatMyFallback.style.display = 'none'; }
-    if (myProfImg)        { myProfImg.src   = photoURL; myProfImg.style.display   = 'block'; if (myProfFallback) myProfFallback.style.display = 'none'; }
+    const privatePath = getSupabaseStoragePath(photoURL);
+    [headerImg, settingsImg, chatMyImg, myProfImg].forEach(image => {
+      if (!image) return;
+      if (privatePath) {
+        image.dataset.privateStoragePath = privatePath;
+        image.src = 'assets/images/lopes-logo-opt.png';
+        image.style.display = 'block';
+      } else {
+        delete image.dataset.privateStoragePath;
+        image.src = photoURL;
+        image.style.display = 'block';
+      }
+    });
+    if (settingsFallback) settingsFallback.style.display = 'none';
+    if (chatMyFallback) chatMyFallback.style.display = 'none';
+    if (myProfFallback) myProfFallback.style.display = 'none';
+    if (privatePath) {
+      hydratePrivateImages([headerImg, settingsImg, chatMyImg, myProfImg].filter(Boolean))
+        .catch(error => console.error('Erro ao carregar foto privada:', error));
+    }
   } else {
-    if (headerImg)          headerImg.style.display   = 'none';
-    if (settingsImg)        settingsImg.style.display = 'none';
+    [headerImg, settingsImg, chatMyImg, myProfImg].forEach(image => {
+      if (!image) return;
+      delete image.dataset.privateStoragePath;
+      image.style.display = 'none';
+    });
     if (settingsFallback)   settingsFallback.style.display  = '';
     if (chatMyImg)        { chatMyImg.style.display = 'none'; if (chatMyFallback) chatMyFallback.style.display = 'flex'; }
     if (myProfImg)        { myProfImg.style.display = 'none'; if (myProfFallback) myProfFallback.style.display = 'flex'; }
@@ -645,20 +664,10 @@ export function resizeImage(file, maxSize) {
 
 export async function uploadAvatar(file) {
   const dataURL = await resizeImage(file, 256);
-  let photoURL = dataURL;
-  if (firebaseReady && fbStorage && state.currentUser) {
-    try {
-      const ref = fbStorage.ref(`avatars/${state.currentUser.id}.jpg`);
-      const res = await fetch(dataURL);
-      const blob = await res.blob();
-      await ref.put(blob, { contentType: 'image/jpeg' });
-      photoURL = await ref.getDownloadURL();
-      await db.collection('users').doc(state.currentUser.id).update({ photoURL });
-    } catch (error) {
-      console.error('Erro no upload da foto:', error);
-      await db.collection('users').doc(state.currentUser.id).update({ photoURL: dataURL });
-    }
-  }
+  if (!firebaseReady || !state.currentUser) throw new Error('Entre novamente para salvar sua foto.');
+  const blob = await (await fetch(dataURL)).blob();
+  const photoURL = await uploadPrivateImage(blob, { kind: 'avatar' });
+  await db.collection('users').doc(state.currentUser.id).update({ photoURL });
   state.currentUser.photoURL = photoURL;
   localStorage.setItem('user', JSON.stringify(state.currentUser));
   applyAvatar(photoURL);

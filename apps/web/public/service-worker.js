@@ -33,7 +33,7 @@ try {
 }
 // ===== FIM FIREBASE MESSAGING =====
 
-const CACHE_NAME = 'wolfsource-v44';
+const CACHE_NAME = 'wolfsource-v45';
 const URLS_TO_CACHE = [
   './',
   './index.html',
@@ -79,6 +79,7 @@ const URLS_TO_CACHE = [
   './packages/services/firebase/firebase.init.js',
   './packages/services/firebase/firebase.crud.js',
   './packages/services/firebase/firebase.service.js',
+  './packages/services/storage/supabase-storage.service.js',
   './packages/services/auth/auth.service.js',
   './packages/services/shopping/shopping.service.js',
   './packages/services/investments/investments.service.js',
