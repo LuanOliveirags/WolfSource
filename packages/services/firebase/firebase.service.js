@@ -33,6 +33,12 @@ let _listenersActive = false;
 let _allowRefresh   = false;
 let _lastFetchTime  = 0;
 let _reloadQueued   = false;
+let _syncFailureNotified = false;
+
+function setSyncLabel(label) {
+  const element = document.getElementById('sidebarSyncLabel');
+  if (element) element.textContent = label;
+}
 
 // ===== ARMAZENAMENTO LOCAL =====
 export function saveDataToStorage() {
@@ -118,10 +124,18 @@ const reconcileKey = (fid) => `wolfsource_reconciled_${fid}`;
 
 // ===== CARREGAR DO FIREBASE =====
 export async function loadDataFromFirebase() {
-  if (!firebaseReady) return;
+  if (!firebaseReady) {
+    setSyncLabel('Firebase indisponível');
+    return;
+  }
   const familyId = getFamilyId();
-  if (!familyId) { console.warn('Sem familyId — dados do Firebase não serão carregados.'); return; }
+  if (!familyId) {
+    console.warn('Sem familyId — dados do Firebase não serão carregados.');
+    setSyncLabel('Família não identificada');
+    return;
+  }
   try {
+    setSyncLabel('Sincronizando...');
     await flushPendingWrites();
 
     const remote = {};
@@ -156,11 +170,18 @@ export async function loadDataFromFirebase() {
       toUpload.forEach(([col, item]) => _saveToFirebase(col, item));
     }
     _lastFetchTime = Date.now();
+    _syncFailureNotified = false;
+    setSyncLabel('Nuvem sincronizada');
     _notifyRefresh();
   } catch (error) {
     console.error('Erro ao carregar do Firebase:', error);
-    if (error.code !== 'permission-denied') {
-      showAlert('Erro ao carregar dados do servidor. Usando dados locais.', 'warning');
+    const authError = error.code === 'permission-denied' || error.code === 'unauthenticated';
+    setSyncLabel(authError ? 'Falha de acesso à nuvem' : 'Falha na sincronização');
+    if (!_syncFailureNotified) {
+      showAlert(authError
+        ? 'Não consegui acessar os dados da nuvem. Verifique sua conexão e entre novamente.'
+        : 'Erro ao carregar dados do servidor. Usando dados locais.', 'warning');
+      _syncFailureNotified = true;
     }
   }
 }
